@@ -12,8 +12,10 @@
 <div id="names" aria-label="Worlds in the picture"></div>
 
 <nav id="modes" aria-label="What to see">
-  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="cloud">The life of the Sun</button><button data-to="heavy">If it were 20 times heavier</button>
+  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="cloud">The life of the Sun</button><button data-to="heavy">If it were 20 times heavier</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button>
 </nav>
+
+<section id="missions" aria-label="Space missions" hidden></section>
 
 <header>
   <h1>Until the Sun Goes Out</h1>
@@ -32,11 +34,12 @@
   <section id="moons"></section>
 </aside>
 
-<aside id="star" aria-label="The Sun at this moment" hidden>
+<aside id="star" aria-label="This moment" hidden>
   <p id="age"></p>
   <p id="stage"></p>
   <dl id="now4"></dl>
   <canvas id="map" width="560" height="380" role="img" aria-label="Hertzsprung-Russell diagram: how hot and how bright the star is"></canvas>
+  <button id="shot" hidden><img alt=""><small></small></button>
   <p id="maptext">Hot stars are on the left, bright ones at the top. The line is the way of this star through its life.</p>
 </aside>
 
@@ -57,7 +60,7 @@
   <nav id="planets" aria-label="Fly to"></nav>
   <div id="chapters" hidden>
     <div id="chaptertitle"><b id="title"></b><span id="when"></span></div>
-    <div id="line" role="slider" tabindex="0" aria-label="Moment in the life of the star" aria-valuemin="0"></div>
+    <div id="line" role="slider" tabindex="0" aria-label="Moment in the story" aria-valuemin="0"></div>
   </div>
   <div id="time">
     <div class="group tonight"><b id="day"></b><button id="now">Now</button><button id="eclipse">Next solar eclipse</button></div>

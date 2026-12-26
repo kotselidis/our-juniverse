@@ -7,6 +7,8 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.lang.foreign.Arena;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -27,7 +29,10 @@ public class Voice {
 
     private static final Logger LOG = Logger.getLogger("Voice");
     private static final String FROM = "https://huggingface.co/simonfxr/kokoro.cpp-GGUF/resolve/c64650d0950e0b718b6eeb2f18620e25daf5c90b/";
-    private static final double SPEED = 0.86; // calm
+    private static final double SPEED = 0.88; // calm
+    private static final double PAUSE = 0.55; // seconds between two breaths
+    /** Half of a warm voice and half of one that nearly whispers. */
+    private static final Map<String, String> VOICES = Map.of("af_heart", "c2f44076dfb8f9c098a85d634f6d6b46b038f80e3afdf695ff3b90f6d9ef473f", "af_nicole", "04bee67dd22b1eb687e50187c6851db96b6a1ebeee96daf5ec9448427a1bce42");
 
     /** @param text a checksum of what is said @param breaths how it sounds */
     record Speech(String text, List<String> breaths) {
@@ -77,7 +82,7 @@ public class Voice {
     /** @return a WAV file with a story. The first time it takes a moment. */
     Path story(String id) throws Exception {
         var said = speeches.get(id);
-        var file = space.store().path("voice/" + id + "-" + said.text + "-heart.wav");
+        var file = space.store().path("voice/" + id + "-" + said.text + "-soft.wav");
         return Files.exists(file) ? file : thread.submit(() -> Files.exists(file) ? file : speak(id, said, file)).get();
     }
 
@@ -90,9 +95,11 @@ public class Voice {
                 }
                 music.get("tonight");
                 music.get("life");
-                for (String file : List.of("life.txt", "stories.txt")) {
+                for (String file : List.of("life.txt", "stories.txt", "missions.txt")) {
                     for (String line : Worlds.lines(file)) {
-                        story(line.substring(0, line.indexOf('|')));
+                        if (!line.startsWith("*")) {
+                            story(line.substring(0, line.indexOf('|')));
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -107,8 +114,13 @@ public class Voice {
             if (speech == null) {
                 LOG.info("Getting the narrator's voice, 164 MB, only this once");
                 var model = space.store().get("voice/kokoro-82m-f16.gguf", FROM + "kokoro-82m-f16.gguf", "597926de84f5550e1526ce0abde4e496209d464afc9274d8603d14f3c04d1f67", n -> { });
-                var heart = space.store().get("voice/kokoro-voice-af_heart.gguf", FROM + "voices/kokoro-voice-af_heart.gguf", "c2f44076dfb8f9c098a85d634f6d6b46b038f80e3afdf695ff3b90f6d9ef473f", n -> { });
-                speech = Kokoro.load(model, heart, Arena.ofAuto());
+                var voices = new ArrayList<byte[]>();
+                for (var voice : VOICES.entrySet()) {
+                    String name = "kokoro-voice-" + voice.getKey() + ".gguf";
+                    voices.add(Files.readAllBytes(space.store().get("voice/" + name, FROM + "voices/" + name, voice.getValue(), n -> { })));
+                }
+                var soft = Files.write(space.store().path("voice/soft.gguf"), blend(voices.get(0), voices.get(1)));
+                speech = Kokoro.load(model, soft, Arena.ofAuto());
                 state = speech.newState();
                 sounds = new HashMap<>();
                 String[] tokens = speech.configuration().tokens();
@@ -122,8 +134,8 @@ public class Voice {
             var parts = new ArrayList<float[]>();
             int rate = speech.configuration().sampleRate();
             for (String breath : said.breaths) {
-                parts.add(speech.synthesize(state, breath.codePoints().filter(sounds::containsKey).map(sounds::get).toArray(), SPEED, 0));
-                parts.add(new float[rate / 4]);
+                parts.add(soften(speech.synthesize(state, breath.codePoints().filter(sounds::containsKey).map(sounds::get).toArray(), SPEED, 0), rate));
+                parts.add(new float[(int) (rate * PAUSE)]);
             }
             byte[] wav = wav(parts, rate);
             double lasts = (wav.length - 44) / 2.0 / rate, took = (System.nanoTime() - begin) / 1e9;
@@ -137,6 +149,32 @@ public class Voice {
                 work = new Work("", 0, false);
             }
         }
+    }
+
+    /** A voice is a table of 510 x 256 numbers at the end of its file. The one in the middle between two voices is a voice too. */
+    static byte[] blend(byte[] one, byte[] other) {
+        int table = 510 * 256 * Float.BYTES, head = one.length - table;
+        if (one.length != other.length || head < 0) {
+            throw new IllegalArgumentException("These voices do not fit together");
+        }
+        var both = ByteBuffer.wrap(one.clone()).order(ByteOrder.LITTLE_ENDIAN);
+        var second = ByteBuffer.wrap(other).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = head; i < one.length; i += Float.BYTES) {
+            both.putFloat(i, (both.getFloat(i) + second.getFloat(i)) / 2);
+        }
+        return both.array();
+    }
+
+    /** Takes the edge off: everything above about 3,500 Hz, where S and T hiss, gets half as loud, and each breath begins and ends gently. */
+    static float[] soften(float[] sound, int rate) {
+        double follow = 1 - Math.exp(-2 * Math.PI * 3500 / rate), low = 0;
+        int edge = Math.min(rate / 50, sound.length / 2);
+        for (int i = 0; i < sound.length; i++) {
+            low += follow * (sound[i] - low);
+            double fade = Math.min(1, Math.min(i, sound.length - 1 - i) / (double) Math.max(1, edge));
+            sound[i] = (float) ((low + 0.5 * (sound[i] - low)) * fade);
+        }
+        return sound;
     }
 
     private static byte[] wav(List<float[]> parts, int rate) {

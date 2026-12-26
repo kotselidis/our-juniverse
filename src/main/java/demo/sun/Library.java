@@ -47,6 +47,13 @@ public class Library {
     record Story(List<Life.Chapter> chapters, List<double[]> sun, List<double[]> heavy) {
     }
 
+    /** @param photo what the craft saw there, or null */
+    record Leg(String id, String title, String when, String text, Shown photo) {
+    }
+
+    record Trip(String id, String name, String who, String line, List<Leg> chapters) {
+    }
+
     private static final double G = 6.6743e-11;
 
     @Inject
@@ -107,14 +114,26 @@ public class Library {
         }
         var shown = new ArrayList<Shown>();
         for (String p : w.photos()) {
-            var photo = photos().get(p);
+            var photo = shown(p);
             if (photo != null) {
-                shown.add(new Shown(p, photo.title, photo.date, photo.credit, photo.text));
+                shown.add(photo);
             }
         }
         var moons = worlds().all.stream().filter(x -> x.moon() && x.parent() == w).sorted(java.util.Comparator.comparing((World x) -> !x.known()).thenComparingDouble(x -> -x.radius())).map(x -> new Moon(x.id(), x.name(), x.radius())).toList();
         return new About(w.id(), w.name(), w.parent() == null ? null : w.parent().id(), w.parent() == null ? null : w.parent().name(), w.radius(), w.mass(), both ? G * m / (r * r) : 0, both ? Math.sqrt(2 * G * m / r) / 1000 : 0, both ? m / (4 / 3.0 * Math.PI * r * r * r) / 1000 : 0, w.day(), year, distance, e,
                 w.source(), w.id().equals("earth") ? space.maps().day : null, w.story(), id.startsWith("r"), shown, moons);
+    }
+
+    private Shown shown(String id) {
+        var photo = photos().get(id);
+        return photo == null ? null : new Shown(id, photo.title, photo.date, photo.credit, photo.text);
+    }
+
+    @GET
+    @Path("/missions")
+    public List<Trip> missions() {
+        worlds();
+        return space.missions().all.stream().map(m -> new Trip(m.id(), m.name(), m.who(), m.line(), m.chapters().stream().map(c -> new Leg(c.id(), c.title(), c.when(), c.text(), shown(c.photo()))).toList())).toList();
     }
 
     @GET

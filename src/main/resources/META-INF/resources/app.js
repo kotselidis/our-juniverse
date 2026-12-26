@@ -24,7 +24,7 @@ const send = wish => { if (socket?.readyState === WebSocket.OPEN) socket.send(JS
 function connect() {
   socket = new WebSocket(`ws://${location.host}/space`)
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => { send({ life: story ? where() : -1, lasts: 20, play: playing }); ask() } // the server may still be in the story of an older page
+  socket.onopen = () => { tale(story ? where() : -1, 20, playing); ask() } // the server may still be in the story of an older page
   socket.onmessage = e => typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data)
   socket.onclose = e => {
     endTour()
@@ -47,6 +47,7 @@ function arrive(bytes) {
   if (behind) return
   ask()
   requestAnimationFrame(() => {
+    if (!next) return // the connection broke meanwhile
     const late = next !== bytes
     pen.putImageData(new ImageData(new Uint8ClampedArray(next), canvas.width, canvas.height), 0, 0)
     next = null; frames++
@@ -70,8 +71,8 @@ function hear(news) {
   for (const b of $('planets').children) b.setAttribute('aria-current', b.dataset.id === state.target)
 }
 
-const label = id => shown?.id === id ? shown.name : state.labels.find(l => l.id === id)?.name ?? 'here'
-const far = km => km > 3e7 ? `${number(km / 149597870.7, 2)} AU` : km > 1e6 ? `${number(km / 1e6, 1)} million km` : `${number(km, km < 10 ? 1 : 0)} km`
+const label = id => state.trip?.mission === id ? story?.name ?? 'here' : shown?.id === id ? shown.name : state.labels.find(l => l.id === id)?.name ?? 'here'
+const far = km => km < 1 ? `${number(km * 1000)} m` : km > 3e7 ? `${number(km / 149597870.7, 2)} AU` : km > 1e6 ? `${number(km / 1e6, 1)} million km` : `${number(km, km < 10 ? 1 : 0)} km`
 
 /** The picture covers the window, so a part of it may be outside. */
 function fit() {
@@ -87,7 +88,7 @@ function names() {
     let b = buttons.get(l.id)
     if (!b) {
       b = el('button', l.name, { className: l.moon ? 'moon' : '' })
-      b.onclick = () => visit(l.id)
+      b.onclick = () => { if (l.id !== state.trip?.mission) visit(l.id) }
       buttons.set(l.id, b); $('names').append(b)
     }
     here.add(l.id)
@@ -121,7 +122,7 @@ canvas.onpointerup = canvas.onpointercancel = e => {
     const { s, x, y } = fit()
     const px = (e.clientX - x) / s, py = (e.clientY - y) / s
     const hit = state.labels.filter(l => Math.hypot(l.cx - px, l.cy - py) < Math.max(12, l.r)).sort((a, b) => a.r - b.r)[0]
-    if (hit) visit(hit.id)
+    if (hit && hit.id !== state.trip?.mission) visit(hit.id)
   }
 }
 canvas.addEventListener('wheel', e => { e.preventDefault(); hand.zoom -= e.deltaY * (e.deltaMode ? 0.05 : 0.0022) }, { passive: false })
@@ -278,17 +279,28 @@ document.addEventListener('pointerdown', e => { if (!$('search').contains(e.targ
 // ---- the life of the Sun
 
 const HEAVY = 12 // the chapter where another Sun begins
+let sun = null, trips = null // the life of the Sun, and the missions
 let story = null, playing = false, mine4 = 0, dragging = false
 
 async function openLife(at) {
   endTour(); ++telling; hush()
   $('panel').hidden = true
-  story ??= await (await fetch('/api/life')).json()
+  sun ??= await (await fetch('/api/life')).json()
+  open(sun, at)
+}
+
+/** Begins one of the stories: the life of the Sun, or a mission. */
+function open(what, at) {
+  story = what
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  $('map').hidden = $('maptext').hidden = !!story.id; $('shot').hidden = true
+  $('now4').replaceChildren(); $('age').textContent = $('stage').textContent = ''
   document.body.classList.add('life')
   for (const id of ['chapters', 'play', 'star']) $(id).hidden = false
   $('line').replaceChildren(...story.chapters.map(c => { const d = el('div', null, { title: c.title }); d.append(el('i')); return d }))
   $('line').setAttribute('aria-valuemax', story.chapters.length)
-  tune(); modes(at < HEAVY ? 1 : 2)
+  tune()
   chapter(at)
 }
 
@@ -300,9 +312,14 @@ function closeLife(tell = false) {
   $('said').textContent = ''
   for (const b of buttons.values()) b.remove()
   buttons.clear()
-  if (tell) send({ life: -1 })
+  if (tell) tale(-1, 20, false)
   tune(); modes(0)
 }
+
+/** Asks for a moment of the story. */
+const tale = (life, lasts, play) => send({ life, lasts, play, ...(story?.id && { mission: story.id }) })
+const which = at => story.id ? 3 : at < HEAVY ? 1 : 2
+const last = n => n === story.chapters.length - 1 || !story.id && n === HEAVY - 1
 
 const modes = n => [...$('modes').children].forEach((b, i) => b.setAttribute('aria-current', i === n))
 
@@ -312,12 +329,12 @@ function chapter(n) {
   playing = true
   $('pause').textContent = 'Pause'
   $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text
-  modes(n < HEAVY ? 1 : 2)
+  modes(which(n)); photo(c)
   hush()
   const guess = Math.max(15, c.text.length / 13.5)
   const after = story.chapters[n + 1]
-  const go = seconds => send({ life: n, lasts: seconds, play: true })
-  const done = () => { if (mine !== mine4 || !playing) return; if (n === HEAVY - 1 || n === story.chapters.length - 1) finish(n); else chapter(n + 1) }
+  const go = seconds => tale(n, seconds, true)
+  const done = () => { if (mine !== mine4 || !playing) return; if (last(n)) finish(n); else chapter(n + 1) }
   if (!pressed('voice')) { go(guess); silent(mine, guess, done); return }
   go(guess)
   narrator.src = `/api/voice/${c.id}`
@@ -330,25 +347,26 @@ function chapter(n) {
 }
 
 /** The last picture stays. */
-function finish(n) { playing = false; ++mine4; $('pause').textContent = 'Again'; send({ life: n + .9999, play: false }) }
+function finish(n) { playing = false; ++mine4; $('pause').textContent = 'Again'; tale(n + .9999, 20, false) }
 
 /** Without a voice, the pictures say when a chapter is over. */
 function silent(mine, seconds, done) {
   const look = setInterval(() => {
     if (mine !== mine4) clearInterval(look)
-    else if (state.life && state.life.chapter + state.life.u >= Math.floor(state.life.chapter) + .999) { clearInterval(look); done() }
+    else if (here()?.u >= .999) { clearInterval(look); done() }
   }, 300)
 }
 
-const where = () => state.life ? state.life.chapter + state.life.u : 0
+const here = () => state?.trip ?? state?.life
+const where = () => here() ? here().chapter + here().u : 0
 
 function halt() {
   playing = false; ++mine4; hush()
   $('pause').textContent = 'Play'
-  send({ life: where(), lasts: 20, play: false })
+  tale(where(), 20, false)
 }
 const resume = () => { if (story && playing) chapter(Math.floor(where())) }
-$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (where() < HEAVY ? 0 : HEAVY) : Math.floor(where()))
+$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (story.id || where() < HEAVY ? 0 : HEAVY) : Math.floor(where()))
 $('back').onclick = () => chapter(Math.max(0, Math.floor(where()) - (where() % 1 > .25 ? 0 : 1)))
 $('on').onclick = () => chapter(Math.min(story.chapters.length - 1, Math.floor(where()) + 1))
 
@@ -358,21 +376,66 @@ function drag(e) {
   if (playing) halt()
   const c = story.chapters[Math.floor(at)]
   $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text; $('pause').textContent = 'Play'
-  modes(at < HEAVY ? 1 : 2)
-  send({ life: at, lasts: 20, play: false })
+  modes(which(at)); photo(c)
+  tale(at, 20, false)
 }
 $('line').onpointerdown = e => { dragging = true; $('line').setPointerCapture(e.pointerId); drag(e) }
 $('line').onpointermove = e => { if (dragging) drag(e) }
 $('line').onpointerup = $('line').onpointercancel = () => { dragging = false }
 $('line').onkeydown = e => { if (e.key === 'ArrowRight') $('on').click(); if (e.key === 'ArrowLeft') $('back').click() }
-for (const b of $('modes').children) b.onclick = () => b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'cloud' ? 0 : HEAVY)
+for (const b of $('modes').children) b.onclick = () => {
+  if (b.dataset.to === 'missions') { choose(); return }
+  menu(false)
+  b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'cloud' ? 0 : HEAVY)
+}
+
+// ---- space missions
+
+function menu(on) { $('missions').hidden = !on; $('modes').lastElementChild.setAttribute('aria-expanded', on) }
+
+async function choose() {
+  if (!$('missions').hidden) { menu(false); return }
+  trips ??= await (await fetch('/api/missions')).json()
+  $('missions').replaceChildren(...trips.map(t => {
+    const b = el('button'); b.append(el('b', t.name), el('span', t.line), el('small', t.who))
+    b.onclick = () => { menu(false); endTour(); ++telling; $('panel').hidden = true; open(t, 0) }
+    if (story === t) b.setAttribute('aria-current', 'true')
+    return b
+  }))
+  menu(true)
+}
+document.addEventListener('pointerdown', e => { if (!$('missions').contains(e.target) && !$('modes').contains(e.target)) menu(false) })
+document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false) })
+
+/** What was seen in this chapter. */
+function photo(c) {
+  const p = c.photo, b = $('shot')
+  if (b.dataset.id === (p?.id ?? '') && !b.hidden) return
+  b.hidden = !p; b.dataset.id = p?.id ?? ''
+  if (!p) return
+  Object.assign(b.querySelector('img'), { src: `/api/photo/${encodeURIComponent(p.id)}`, alt: p.title })
+  b.querySelector('img').onerror = () => { b.hidden = true }
+  b.querySelector('small').textContent = `${p.title}. ${p.credit}`
+  b.onclick = () => enlarge(p)
+}
+
+/** Writes down where the spacecraft is. */
+function track(t) {
+  $('age').textContent = state.day.split(',')[0]; $('stage').textContent = `${story.name}, ${story.who}`
+  const light = t.earth * 499.00478, time = light < 100 ? `${number(light, light < 1 ? 2 : 1)} seconds` : light < 6000 ? `${number(light / 60)} minutes` : `${number(light / 3600, 1)} hours`
+  const facts = [['From the Sun', far(t.sun * 149597870.7)], ['From the Earth', far(t.earth * 149597870.7)], ['Radio signal needs', time]]
+  if (t.past) facts.push([`Above ${t.past.replace('Comet ', '')}`, far(t.height)])
+  facts.push([t.past ? `Speed past ${t.past.replace('Comet ', '')}` : 'Speed past the Sun', t.speed < .01 ? `${number(t.speed * 1e5)} cm/s` : `${number(t.speed * 3600)} km/h`])
+  $('now4').replaceChildren(...facts.map(([a, b]) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); return d }))
+}
 
 /** Writes down what the star is like at this moment. */
 function follow() {
-  const s = state.life
-  if (!s) return
+  const s = here()
+  if (!s || !!story.id !== !!state.trip) return
   ;[...$('line').children].forEach((d, i) => { d.firstChild.style.width = `${100 * Math.min(1, Math.max(0, s.chapter + s.u - i))}%` })
   $('line').setAttribute('aria-valuenow', (s.chapter + s.u).toFixed(1))
+  if (state.trip) { track(s); return }
   $('age').textContent = s.age; $('stage').textContent = s.stage
   const gone = s.chapter === 0 && s.u < .6, dead = s.radius < .001
   const many = n => n >= 1e6 ? `${number(n / 1e6)} million` : n < 1e-4 ? 'almost 0' : good(n)
@@ -444,7 +507,7 @@ for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () 
 
 // ---- under the hood
 
-const STEPS = { paint: ['Worlds and light', '#ffc46b'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const STEPS = { paint: ['Worlds and light', '#ffc46b'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
 const curve = []
 let looked = performance.now()
 
@@ -474,7 +537,7 @@ function engine(t) {
   const orbits = t.orbits * rate
   rows('numbers', [['Orbits solved', orbits ? `${number(orbits / 1e6)} million/s` : 'none now'], t.gpu.memory > 0 && ['GPU memory in use', mb(t.gpu.memory)], ['Pictures to the browser', `${number(flow / 1e6)} MB/s`]])
   const time = { ...t.steps }
-  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0)
+  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0)
   const parts = Object.entries(STEPS).map(([id, [name, color]]) => ({ name, color, ms: time[id] ?? 0 })), all = parts.reduce((a, p) => a + p.ms, 0)
   $('frame').textContent = `${number(all, 1)} ms`
   $('bar').replaceChildren(...parts.map(p => { const d = el('div', null, { title: `${p.name}: ${p.ms.toFixed(2)} ms` }); d.style.cssText = `flex:${p.ms / (all || 1)} 0 0;background:${p.color}`; return d }))

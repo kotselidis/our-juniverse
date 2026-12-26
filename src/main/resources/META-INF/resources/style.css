@@ -24,6 +24,13 @@ a { color: var(--sun); }
 #modes button { background: none; border-color: #0000; padding: 5px 14px; }
 #modes button:hover { background: #ffffff1c; }
 #modes button[aria-current=true] { background: #ffffff1f; color: var(--sun); }
+#missions { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 90px); overflow: auto; z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #0b0c0ff2; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+#missions button { text-align: left; white-space: normal; background: none; border-color: #0000; padding: 9px 12px; }
+#missions button:hover { background: #ffffff1c; }
+#missions button[aria-current=true] { border-color: var(--sun); }
+#missions b { display: block; font-size: 17px; font-weight: 600; }
+#missions span { display: block; line-height: 1.35; }
+#missions small { color: var(--dim); }
 header { position: fixed; left: 24px; top: 18px; width: 340px; z-index: 3; }
 h1 { font-size: 21px; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0 8px #000; }
 #search { position: relative; margin-top: 8px; }
@@ -63,6 +70,10 @@ h1 { font-size: 21px; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0
 #now4 dd { font-variant-numeric: tabular-nums; line-height: 1.35; }
 #map { width: 280px; height: 190px; display: block; }
 #maptext { color: var(--dim); font-size: 12.5px; line-height: 1.4; max-width: 280px; }
+
+#shot { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; white-space: normal; }
+#shot img { width: 100%; height: 168px; object-fit: cover; border-radius: 6px; background: #16181d; display: block; }
+#shot small { display: block; margin-top: 5px; color: var(--dim); font-size: 12.5px; line-height: 1.35; }
 
 #tech { position: fixed; right: 20px; top: 16px; width: 316px; background: var(--glass); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.4; max-height: calc(100vh - 190px); overflow: auto; }
 #techhead { width: 100%; display: flex; justify-content: space-between; background: none; border: 0; padding: 8px 14px; font-size: 14px; }
@@ -136,7 +147,8 @@ dialog::backdrop { background: #000a; }
   #tech { top: auto; bottom: 276px; right: 12px; width: auto; }
   #tech:has([aria-expanded=true]) { left: 12px; width: auto; max-height: 50vh; z-index: 4; }
   #star { left: 12px; top: 112px; width: 230px; }
-  #map, #maptext { display: none; }
+  #map, #maptext, #shot { display: none; }
+  #missions { grid-template-columns: 1fr; }
   body.life #said { font-size: 14px; }
   #panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 268px; max-height: 36vh; }
   footer { padding: 14px 12px 8px; background: #000c; }

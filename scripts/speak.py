@@ -1,6 +1,6 @@
 """Writes down how the narrator pronounces every story: src/main/resources/data/speech.txt.
 
-Run it again after a change in stories.txt or life.txt:
+Run it again after a change in stories.txt, life.txt or missions.txt:
   uv venv -p 3.12 v && uv pip install -p v/bin/python 'misaki[en]' 'torch<2.9' pip && v/bin/python -m spacy download en_core_web_sm
   v/bin/python scripts/speak.py
 """
@@ -10,13 +10,13 @@ from misaki import en
 
 DATA = Path(__file__).parent.parent / "src/main/resources/data"
 # names that are not in the dictionary
-NAMES = {"Cassini": "kəsˈini", "Huygens": "hˈIɡənz", "Halley": "hˈæli", "Philae": "fˈIli", "Herschel": "hˈɜɹʃəl", "Bennu": "bˈɛnu", "Chasma": "kˈæzmə", "Haumea": "hWmˈAə", "Makemake": "mˌɑkAmˈɑkA"}
+NAMES = {"Cassini": "kəsˈini", "Huygens": "hˈIɡənz", "Halley": "hˈæli", "Herschel": "hˈɜɹʃəl", "Bennu": "bˈɛnu", "Chasma": "kˈæzmə", "Haumea": "hWmˈAə", "Makemake": "mˌɑkAmˈɑkA", "Arrokoth": "ˈæɹəkˌɑθ", "Philae": "fˈIli"}
 
 g2p = en.G2P(trf=False, british=False, fallback=None)
 out = ["# id | checksum of the text | how it sounds, one breath after the other"]
-for file in ("stories.txt", "life.txt"):
+for file in ("stories.txt", "life.txt", "missions.txt"):
     for line in (DATA / file).read_text().splitlines():
-        if not line or line.startswith("#"):
+        if not line or line[0] in "#*":
             continue
         parts = line.split("|")
         text = parts[-1].strip()

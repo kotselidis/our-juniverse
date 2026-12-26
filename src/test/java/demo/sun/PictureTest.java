@@ -31,6 +31,11 @@ class PictureTest {
                 space.tell(Math.floor(at), 30, false);
                 space.frame(look);
                 space.tell(at, 30, false);
+            } else if (p[0].startsWith("trip:")) { // trip:cassini:1.5
+                String[] t = p[0].split(":");
+                space.travel(t[1], Math.floor(Double.parseDouble(t[2])), 30, false);
+                space.frame(look);
+                space.travel(t[1], Double.parseDouble(t[2]), 30, false);
             } else {
                 space.go(p[0]);
             }
@@ -52,9 +57,9 @@ class PictureTest {
             }
             var pen = picture.createGraphics();
             frame.state().labels().forEach(l -> pen.drawString(l.name(), l.x(), l.y()));
-            ImageIO.write(picture, "png", new File("target/pictures/" + p[0] + ".png"));
+            ImageIO.write(picture, "png", new File("target/pictures/" + p[0].replace(':', '-') + ".png"));
             System.out.printf("%s: %.1f ms, %s, %,.0f km away%n", place, each, frame.state().day(), frame.state().away());
-            System.out.println(frame.state().life() + " " + space.meter());
+            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + space.meter());
         }
     }
 }

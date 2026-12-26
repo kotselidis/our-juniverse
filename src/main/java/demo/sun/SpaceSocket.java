@@ -20,8 +20,8 @@ public class SpaceSocket {
     private static final int MOVED = 4000; // tells the older page not to come back by itself
     private static final Logger LOG = Logger.getLogger("Space");
 
-    /** One of them: a look, which asks for a picture; the id of a world to fly to; how many days pass in a second; a Julian day; now; the next eclipse; or a moment in the life of the Sun, with the seconds for its chapter, and whether it goes on. Below 0 it is tonight again. */
-    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play) {
+    /** One of them: a look, which asks for a picture; the id of a world to fly to; how many days pass in a second; a Julian day; now; the next eclipse; or a moment in the life of the Sun, with the seconds for its chapter, and whether it goes on, or a moment of a mission. Below 0 it is tonight again. */
+    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission) {
     }
 
     /** @param doing while it starts @param asteroids what they are doing, if they are not here yet */
@@ -74,6 +74,8 @@ public class SpaceSocket {
             space.eclipse();
         } else if (wish.life != null && wish.life < 0) {
             space.tonight();
+        } else if (wish.life != null && wish.mission != null) {
+            space.travel(wish.mission, wish.life, wish.lasts == null ? 20 : wish.lasts, Boolean.TRUE.equals(wish.play));
         } else if (wish.life != null) {
             space.tell(wish.life, wish.lasts == null ? 20 : wish.lasts, Boolean.TRUE.equals(wish.play));
         }

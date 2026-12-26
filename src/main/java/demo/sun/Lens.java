@@ -9,7 +9,7 @@ import uk.ac.manchester.tornado.api.types.arrays.LongArray;
 /** What runs on the GPU: orbits, and the picture. Everything is seen from the camera, in km, because a float cannot hold a place in the solar system. */
 final class Lens {
 
-    static final int VIEW = 48; // right, up, ahead (0-8), focal length, middle x, y (9-11), the Sun (12-15: place, radius), seconds (16), sky (17), rocks (18), discs (19), the camera from the Sun in AU (20-22), lines (23), dots (24), how much wider the orbits are (25), the Sun's grain (26), how calm it is (27), color (28-30), light (31), gas: kind, shape, size in AU, how much, seconds (32-36)
+    static final int VIEW = 48; // right, up, ahead (0-8), focal length, middle x, y (9-11), the Sun (12-15: place, radius), seconds (16), sky (17), rocks (18), discs (19), the camera from the Sun in AU (20-22), lines (23), dots (24), how much wider the orbits are (25), the Sun's grain (26), how calm it is (27), color (28-30), light (31), gas: kind, shape, size in AU, how much, seconds (32-36), points of the trail (37)
     static final int DISC = 48; // place, radius (0-3), its axes (4-12), how flat (13), tint (14-16), air (17-20), size of a pixel (21), where the Sun is (22-24), how wide the Sun looks (25), four things that throw a shadow on it (26-41), how dry (42), how molten (43), the light that falls on it (44-46)
     static final int ABOUT = 6; // of each disc: where its map starts, width, height, kind, the map of its night, rings
     static final int LINE = 16; // place of the body, two axes of the ellipse (3-8), e, where on it (9, 10), color (11-13), strength (14)
@@ -17,6 +17,8 @@ final class Lens {
     static final int DOT = 7;
     static final int ROCK = 8;
     static final int STAR = 6;
+    static final int CRAFT = 32; // of a spacecraft, in meters: 1 if there is one, its place (1-3), its axes (4-12), radius (13), its boxes (14, 15), where the Sun is, in its axes (16-18), how much light (19), where the light of a planet comes from (20-22), and its color (23-25), and from the camera (26)
+    static final int TRAIL = 4; // place, strength
     static final int SMALL = 4; // the glow is made at a quarter of the size
     static final int PLAIN = 0;
     static final int MAP = 1;
@@ -493,6 +495,224 @@ final class Lens {
                                     gpu.atomicAdd(light, 3 * pixel + 1, (int) (bright * lines.get(at + 12) * FINE));
                                     gpu.atomicAdd(light, 3 * pixel + 2, (int) (bright * lines.get(at + 13) * FINE));
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The first triangle that a ray meets, or -1. The boxes are in such an order that no stack is needed: each one knows which one comes next if the ray misses it. */
+    static int meet(FloatArray nodes, FloatArray triangles, int from, int to, float ox, float oy, float oz, float dx, float dy, float dz) {
+        float ix = 1f / (TornadoMath.abs(dx) < 1.0e-7f ? 1.0e-7f : dx);
+        float iy = 1f / (TornadoMath.abs(dy) < 1.0e-7f ? 1.0e-7f : dy);
+        float iz = 1f / (TornadoMath.abs(dz) < 1.0e-7f ? 1.0e-7f : dz);
+        float best = FAR;
+        int found = -1;
+        int node = from;
+        while (node < to) {
+            int at = node * Crafts.NODE;
+            float ax = (nodes.get(at) - ox) * ix;
+            float bx = (nodes.get(at + 3) - ox) * ix;
+            float ay = (nodes.get(at + 1) - oy) * iy;
+            float by = (nodes.get(at + 4) - oy) * iy;
+            float az = (nodes.get(at + 2) - oz) * iz;
+            float bz = (nodes.get(at + 5) - oz) * iz;
+            float in = TornadoMath.max(TornadoMath.max(TornadoMath.min(ax, bx), TornadoMath.min(ay, by)), TornadoMath.max(TornadoMath.min(az, bz), 0f));
+            float out = TornadoMath.min(TornadoMath.min(TornadoMath.max(ax, bx), TornadoMath.max(ay, by)), TornadoMath.min(TornadoMath.max(az, bz), best));
+            if (in <= out) {
+                int leaf = (int) nodes.get(at + 7);
+                int count = leaf & 7;
+                int first = leaf >> 3;
+                for (int i = 0; i < count; i++) {
+                    float t = cross(triangles, first + i, ox, oy, oz, dx, dy, dz);
+                    if (t > 0f && t < best) {
+                        best = t;
+                        found = first + i;
+                    }
+                }
+                node = node + 1;
+            } else {
+                node = (int) nodes.get(at + 6);
+            }
+        }
+        return found;
+    }
+
+    /** How far away a ray crosses a triangle, or -1. */
+    static float cross(FloatArray triangles, int which, float ox, float oy, float oz, float dx, float dy, float dz) {
+        int at = which * Crafts.TRIANGLE;
+        float ax = triangles.get(at + 3);
+        float ay = triangles.get(at + 4);
+        float az = triangles.get(at + 5);
+        float bx = triangles.get(at + 6);
+        float by = triangles.get(at + 7);
+        float bz = triangles.get(at + 8);
+        float px = dy * bz - dz * by;
+        float py = dz * bx - dx * bz;
+        float pz = dx * by - dy * bx;
+        float det = ax * px + ay * py + az * pz;
+        float t = -1f;
+        if (TornadoMath.abs(det) > 1.0e-12f) {
+            float inv = 1f / det;
+            float sx = ox - triangles.get(at);
+            float sy = oy - triangles.get(at + 1);
+            float sz = oz - triangles.get(at + 2);
+            float u = (sx * px + sy * py + sz * pz) * inv;
+            float qx = sy * az - sz * ay;
+            float qy = sz * ax - sx * az;
+            float qz = sx * ay - sy * ax;
+            float v = (dx * qx + dy * qy + dz * qz) * inv;
+            if (u >= 0f && v >= 0f && u + v <= 1f) {
+                t = (bx * qx + by * qy + bz * qz) * inv;
+            }
+        }
+        return t;
+    }
+
+    /** A spacecraft at its real size: four rays for each pixel, and from where they arrive one more to the Sun, for the shadow. */
+    static void craft(KernelContext gpu, FloatArray nodes, FloatArray triangles, FloatArray craft, FloatArray view, FloatArray depth, IntArray light, int width, int height) {
+        int id = gpu.globalIdx;
+        if (id < width * height && craft.get(0) > 0f) {
+            int py = id / width;
+            int px = id - py * width;
+            float red = 0f;
+            float green = 0f;
+            float blue = 0f;
+            float near = FAR;
+            int hits = 0;
+            float cx = craft.get(1);
+            float cy = craft.get(2);
+            float cz = craft.get(3);
+            float ox = -(cx * craft.get(4) + cy * craft.get(5) + cz * craft.get(6));
+            float oy = -(cx * craft.get(7) + cy * craft.get(8) + cz * craft.get(9));
+            float oz = -(cx * craft.get(10) + cy * craft.get(11) + cz * craft.get(12));
+            float lx = craft.get(16);
+            float ly = craft.get(17);
+            float lz = craft.get(18);
+            for (int s = 0; s < 4; s++) {
+                float sx = (px + 0.125f + 0.25f * s - view.get(10)) / view.get(9);
+                float sy = (view.get(11) - py - 0.125f - 0.25f * ((s * 2 + 1) % 5 % 4)) / view.get(9);
+                float wx = view.get(6) + view.get(0) * sx + view.get(3) * sy;
+                float wy = view.get(7) + view.get(1) * sx + view.get(4) * sy;
+                float wz = view.get(8) + view.get(2) * sx + view.get(5) * sy;
+                float n = 1f / TornadoMath.sqrt(wx * wx + wy * wy + wz * wz);
+                wx = wx * n;
+                wy = wy * n;
+                wz = wz * n;
+                float along = wx * cx + wy * cy + wz * cz;
+                float miss = cx * cx + cy * cy + cz * cz - along * along;
+                if (miss < craft.get(13) * craft.get(13) && along > -craft.get(13)) {
+                    float dx = wx * craft.get(4) + wy * craft.get(5) + wz * craft.get(6);
+                    float dy = wx * craft.get(7) + wy * craft.get(8) + wz * craft.get(9);
+                    float dz = wx * craft.get(10) + wy * craft.get(11) + wz * craft.get(12);
+                    int hit = meet(nodes, triangles, (int) craft.get(14), (int) craft.get(15), ox, oy, oz, dx, dy, dz);
+                    if (hit >= 0) {
+                        float t = cross(triangles, hit, ox, oy, oz, dx, dy, dz);
+                        int at = hit * Crafts.TRIANGLE;
+                        float nx = triangles.get(at + 4) * triangles.get(at + 8) - triangles.get(at + 5) * triangles.get(at + 7);
+                        float ny = triangles.get(at + 5) * triangles.get(at + 6) - triangles.get(at + 3) * triangles.get(at + 8);
+                        float nz = triangles.get(at + 3) * triangles.get(at + 7) - triangles.get(at + 4) * triangles.get(at + 6);
+                        float side = (nx * dx + ny * dy + nz * dz > 0f ? -1f : 1f) / TornadoMath.sqrt(nx * nx + ny * ny + nz * nz);
+                        nx = nx * side;
+                        ny = ny * side;
+                        nz = nz * side;
+                        float x = ox + dx * t + nx * 0.003f;
+                        float y = oy + dy * t + ny * 0.003f;
+                        float z = oz + dz * t + nz * 0.003f;
+                        float sun = nx * lx + ny * ly + nz * lz;
+                        float shine = 0f;
+                        if (sun > 0f) {
+                            int dark = meet(nodes, triangles, (int) craft.get(14), (int) craft.get(15), x, y, z, lx, ly, lz);
+                            if (dark >= 0) {
+                                sun = 0f;
+                            } else {
+                                float hx = lx - dx;
+                                float hy = ly - dy;
+                                float hz = lz - dz;
+                                float h = (hx * nx + hy * ny + hz * nz) / TornadoMath.sqrt(hx * hx + hy * hy + hz * hz);
+                                shine = 0.55f * TornadoMath.pow(TornadoMath.max(0f, h), 34f);
+                            }
+                        }
+                        sun = TornadoMath.max(0f, sun) * craft.get(19);
+                        shine = shine * craft.get(19);
+                        float planet = TornadoMath.max(0f, 0.25f + 0.75f * (nx * craft.get(20) + ny * craft.get(21) + nz * craft.get(22)));
+                        float mine = craft.get(26) * TornadoMath.max(0f, -(nx * dx + ny * dy + nz * dz));
+                        red += triangles.get(at + 9) * (sun + mine + planet * craft.get(23)) + shine;
+                        green += triangles.get(at + 10) * (sun * 0.96f + mine + planet * craft.get(24)) + shine * 0.95f;
+                        blue += triangles.get(at + 11) * (sun * 0.90f + mine + planet * craft.get(25)) + shine * 0.88f;
+                        near = TornadoMath.min(near, t * 0.001f);
+                        hits++;
+                    }
+                }
+            }
+            if (hits > 0 && near < depth.get(id)) {
+                float rest = 1f - hits * 0.25f;
+                light.set(3 * id, (int) (light.get(3 * id) * rest + red * 0.25f * FINE));
+                light.set(3 * id + 1, (int) (light.get(3 * id + 1) * rest + green * 0.25f * FINE));
+                light.set(3 * id + 2, (int) (light.get(3 * id + 2) * rest + blue * 0.25f * FINE));
+                if (hits > 1) {
+                    depth.set(id, near);
+                }
+            }
+        }
+    }
+
+    /** The way that a spacecraft has come, from point to point. */
+    static void trail(KernelContext gpu, FloatArray trail, FloatArray view, FloatArray depth, IntArray light, int most, int width, int height) {
+        int id = gpu.globalIdx;
+        if (id < most - 1 && id < (int) view.get(37) - 1) {
+            int at = id * TRAIL;
+            float ax = trail.get(at);
+            float ay = trail.get(at + 1);
+            float az = trail.get(at + 2);
+            float bx = trail.get(at + 4);
+            float by = trail.get(at + 5);
+            float bz = trail.get(at + 6);
+            float a = ax * view.get(6) + ay * view.get(7) + az * view.get(8);
+            float b = bx * view.get(6) + by * view.get(7) + bz * view.get(8);
+            float least = 1.0e-3f * TornadoMath.max(TornadoMath.abs(a), TornadoMath.abs(b));
+            if (a > least || b > least) { // the part behind the camera is cut off
+                float from = a > least ? 0f : (least - a) / (b - a);
+                float to = b > least ? 1f : (least - a) / (b - a);
+                float ex = bx - ax;
+                float ey = by - ay;
+                float ez = bz - az;
+                bx = ax + ex * to;
+                by = ay + ey * to;
+                bz = az + ez * to;
+                ax = ax + ex * from;
+                ay = ay + ey * from;
+                az = az + ez * from;
+                a = ax * view.get(6) + ay * view.get(7) + az * view.get(8);
+                b = bx * view.get(6) + by * view.get(7) + bz * view.get(8);
+                float fx = (ax * view.get(0) + ay * view.get(1) + az * view.get(2)) / a * view.get(9) + view.get(10);
+                float fy = view.get(11) - (ax * view.get(3) + ay * view.get(4) + az * view.get(5)) / a * view.get(9);
+                float gx = (bx * view.get(0) + by * view.get(1) + bz * view.get(2)) / b * view.get(9) + view.get(10) - fx;
+                float gy = view.get(11) - (bx * view.get(3) + by * view.get(4) + bz * view.get(5)) / b * view.get(9) - fy;
+                // only the part that is on the picture
+                float begin = 0f;
+                float end = 1f;
+                float ix = 1f / (TornadoMath.abs(gx) < 1.0e-6f ? 1.0e-6f : gx);
+                float iy = 1f / (TornadoMath.abs(gy) < 1.0e-6f ? 1.0e-6f : gy);
+                begin = TornadoMath.max(begin, TornadoMath.max(TornadoMath.min(-fx * ix, (width - fx) * ix), TornadoMath.min(-fy * iy, (height - fy) * iy)));
+                end = TornadoMath.min(end, TornadoMath.min(TornadoMath.max(-fx * ix, (width - fx) * ix), TornadoMath.max(-fy * iy, (height - fy) * iy)));
+                if (end > begin) {
+                    float far = (end - begin) * TornadoMath.max(TornadoMath.abs(gx), TornadoMath.abs(gy));
+                    int steps = 1 + (int) TornadoMath.min(1999f, far);
+                    float bright = trail.get(at + 3) * TornadoMath.min(1f, far);
+                    for (int i = 0; i < steps; i++) {
+                        float t = begin + (end - begin) * (i + 0.5f) / steps;
+                        int lx = (int) (fx + gx * t);
+                        int ly = (int) (fy + gy * t);
+                        if (lx >= 0 && ly >= 0 && lx < width && ly < height) {
+                            int pixel = ly * width + lx;
+                            float ahead = a * b / (b + (a - b) * t);
+                            if (ahead < depth.get(pixel)) {
+                                gpu.atomicAdd(light, 3 * pixel, (int) (bright * 0.45f * FINE));
+                                gpu.atomicAdd(light, 3 * pixel + 1, (int) (bright * 0.95f * FINE));
+                                gpu.atomicAdd(light, 3 * pixel + 2, (int) (bright * 1.15f * FINE));
                             }
                         }
                     }
