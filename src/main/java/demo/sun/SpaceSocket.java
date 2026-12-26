@@ -1,0 +1,99 @@
+package demo.sun;
+
+import io.quarkus.websockets.next.CloseReason;
+import io.quarkus.websockets.next.OnClose;
+import io.quarkus.websockets.next.OnOpen;
+import io.quarkus.websockets.next.OnTextMessage;
+import io.quarkus.websockets.next.WebSocket;
+import io.quarkus.websockets.next.WebSocketConnection;
+import io.vertx.core.buffer.Buffer;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import org.jboss.logging.Logger;
+import tools.jackson.databind.ObjectMapper;
+
+/** The page asks for one picture after the other, and says where to go. The newest page gets the pictures. */
+@Singleton
+@WebSocket(path = "/space")
+public class SpaceSocket {
+
+    private static final int MOVED = 4000; // tells the older page not to come back by itself
+    private static final Logger LOG = Logger.getLogger("Space");
+
+    /** One of them: a look, which asks for a picture; the id of a world to fly to; how many days pass in a second; a Julian day; now; the next eclipse; or a moment in the life of the Sun, with the seconds for its chapter, and whether it goes on. Below 0 it is tonight again. */
+    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play) {
+    }
+
+    /** @param doing while it starts @param asteroids what they are doing, if they are not here yet */
+    public record News(boolean ready, String doing, Space.State state, int rocks, String asteroids) {
+    }
+
+    @Inject
+    Space space;
+    @Inject
+    ObjectMapper json;
+
+    private volatile WebSocketConnection page;
+
+    @OnOpen
+    void open(WebSocketConnection next) {
+        var before = page;
+        page = next;
+        if (before != null && before.isOpen()) {
+            before.close(new CloseReason(MOVED, "moved")).subscribe().with(done -> { }, failed -> { });
+        }
+    }
+
+    @OnClose
+    void close(WebSocketConnection gone) {
+        if (page == gone) {
+            page = null;
+        }
+    }
+
+    @OnTextMessage
+    void wish(String text, WebSocketConnection from) throws Exception {
+        var wish = json.readValue(text, Wish.class);
+        if (!space.ready()) {
+            send(from, new News(false, space.doing(), null, 0, null));
+        } else if (wish.look != null) {
+            var frame = space.frame(wish.look);
+            send(from, new News(true, null, frame.state(), space.count(), space.asteroids()));
+            if (from.isOpen()) {
+                show(from, Buffer.buffer(frame.picture()));
+            }
+        } else if (wish.go != null) {
+            space.go(wish.go);
+        } else if (wish.pace != null) {
+            space.pace(wish.pace);
+        } else if (wish.when != null) {
+            space.when(wish.when);
+        } else if (wish.now != null) {
+            space.today();
+        } else if (wish.eclipse != null) {
+            space.eclipse();
+        } else if (wish.life != null && wish.life < 0) {
+            space.tonight();
+        } else if (wish.life != null) {
+            space.tell(wish.life, wish.lasts == null ? 20 : wish.lasts, Boolean.TRUE.equals(wish.play));
+        }
+    }
+
+    private void send(WebSocketConnection to, Object news) {
+        if (to.isOpen()) {
+            try {
+                to.sendTextAndAwait(json.writeValueAsString(news));
+            } catch (RuntimeException e) { // the page left just now
+                LOG.debug("Nobody is there", e);
+            }
+        }
+    }
+
+    private static void show(WebSocketConnection to, Buffer picture) {
+        try {
+            to.sendBinaryAndAwait(picture);
+        } catch (RuntimeException e) { // the page left just now
+            LOG.debug("Nobody is there", e);
+        }
+    }
+}

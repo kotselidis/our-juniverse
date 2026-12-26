@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Until the Sun Goes Out</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23ffc46b'/><ellipse cx='16' cy='16' rx='15' ry='5' fill='none' stroke='%23e9e2d2' stroke-width='1.6' transform='rotate(-20 16 16)'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="space" width="1600" height="896" tabindex="0" aria-label="The solar system. Drag or use the arrow keys to look around, scroll or use plus and minus to come closer."></canvas>
+<div id="names" aria-label="Worlds in the picture"></div>
+
+<nav id="modes" aria-label="What to see">
+  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="cloud">The life of the Sun</button><button data-to="heavy">If it were 20 times heavier</button>
+</nav>
+
+<header>
+  <h1>Until the Sun Goes Out</h1>
+  <form id="search" role="search">
+    <input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find any world: Titan, Bennu, 99942" aria-label="Find a planet, moon, asteroid or comet" aria-controls="found">
+    <ul id="found" hidden></ul>
+  </form>
+</header>
+
+<aside id="panel" aria-label="About this world" hidden>
+  <div id="top"><div><p id="kind"></p><h2 id="name"></h2></div><button id="close" aria-label="Close">×</button></div>
+  <div id="story"><p id="text"></p><button id="say">Listen</button></div>
+  <dl id="facts"></dl>
+  <p id="source"></p>
+  <section id="photos" aria-label="Photos from space missions"></section>
+  <section id="moons"></section>
+</aside>
+
+<aside id="star" aria-label="The Sun at this moment" hidden>
+  <p id="age"></p>
+  <p id="stage"></p>
+  <dl id="now4"></dl>
+  <canvas id="map" width="560" height="380" role="img" aria-label="Hertzsprung-Russell diagram: how hot and how bright the star is"></canvas>
+  <p id="maptext">Hot stars are on the left, bright ones at the top. The line is the way of this star through its life.</p>
+</aside>
+
+<section id="tech" aria-label="Technology">
+  <button id="techhead" aria-expanded="true"><span>Under the hood</span><b id="techshort"></b></button>
+  <div id="techbody">
+    <div class="load"><div><b id="load">–</b><small id="gpu">GPU</small></div><canvas id="curve" width="300" height="76" role="img" aria-label="Load of the GPU in the last minute"></canvas></div>
+    <dl id="numbers"></dl>
+    <h3>One picture on the GPU, <span id="frame"></span></h3>
+    <div id="bar"></div>
+    <div id="key"></div>
+    <dl id="stack"></dl>
+  </div>
+</section>
+
+<footer>
+  <p id="said" role="status">Starting</p>
+  <nav id="planets" aria-label="Fly to"></nav>
+  <div id="chapters" hidden>
+    <div id="chaptertitle"><b id="title"></b><span id="when"></span></div>
+    <div id="line" role="slider" tabindex="0" aria-label="Moment in the life of the star" aria-valuemin="0"></div>
+  </div>
+  <div id="time">
+    <div class="group tonight"><b id="day"></b><button id="now">Now</button><button id="eclipse">Next solar eclipse</button></div>
+    <label class="group tonight"><input id="pace" type="range" min="-9" max="9" step="1" value="1" aria-label="How fast time passes"><output id="fast">Real time</output></label>
+    <div class="group" id="play" hidden><button id="pause" class="main">Pause</button><button id="back">Previous</button><button id="on">Next</button></div>
+    <div class="group"><button id="tour" class="main">Grand Tour</button><button id="voice" aria-pressed="true">Voice on</button><button id="music" aria-pressed="true">Music on</button><button id="rocks" aria-pressed="true">Asteroids</button><button id="lines" aria-pressed="true">Orbits</button><button id="thanks">Credits</button></div>
+  </div>
+  <p id="count"></p>
+</footer>
+
+<dialog id="credits" aria-labelledby="creditstitle">
+  <div id="credithead"><h2 id="creditstitle">Credits and references</h2><button id="closecredits" aria-label="Close">×</button></div>
+  <div id="creditbody"></div>
+</dialog>
+<dialog id="big" aria-label="Photo"><button id="closebig" aria-label="Close">×</button><img alt=""><div></div></dialog>
+<audio id="narrator"></audio>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,521 @@
+const $ = id => document.getElementById(id)
+const canvas = $('space')
+const pen = canvas.getContext('2d', { alpha: false })
+const DAY = 1, HOUR = 1 / 24, MINUTE = 1 / 1440
+const PACES = [[0, 'Time stands still'], [1 / 86400, 'Real time'], [MINUTE, '1 minute a second'], [10 * MINUTE, '10 minutes a second'], [HOUR, '1 hour a second'], [6 * HOUR, '6 hours a second'], [DAY, '1 day a second'], [7 * DAY, '1 week a second'], [30.4375 * DAY, '1 month a second'], [365.25 * DAY, '1 year a second']]
+const TOUR = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'phobos', 'ceres', 'jupiter', 'io', 'europa', 'ganymede', 'callisto', 'saturn', 'enceladus', 'titan', 'iapetus', 'uranus', 'miranda', 'neptune', 'triton', 'pluto', 'charon', '67p']
+const ROW = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'ceres', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'eris', 'halley']
+
+let socket, next = null, state = null, started = false
+const hand = { dx: 0, dy: 0, zoom: 0 }
+let frames = 0, since = performance.now(), rate = 0
+let shown = null // the world in the panel
+let asteroids = 0, seenBytes = 0
+let stop = -1, telling = 0 // where the tour is, and which story is being told
+const buttons = new Map()
+const stories = new Set() // worlds that the narrator knows
+const number = (n, digits = 0) => n.toLocaleString('en', { maximumFractionDigits: digits })
+const good = n => number(n, n >= 100 ? 0 : n >= 10 ? 1 : n >= 1 ? 2 : n >= 0.01 ? 3 : 6)
+const el = (tag, text, attributes = {}) => { const e = document.createElement(tag); if (text != null) e.textContent = text; Object.assign(e, attributes); return e }
+const send = wish => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(wish)) }
+
+// ---- pictures
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/space`)
+  socket.binaryType = 'arraybuffer'
+  socket.onopen = () => { send({ life: story ? where() : -1, lasts: 20, play: playing }); ask() } // the server may still be in the story of an older page
+  socket.onmessage = e => typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data)
+  socket.onclose = e => {
+    endTour()
+    if (e.code === 4000) { $('said').textContent = 'The solar system moved to another tab. Reload this page to get it back.'; return }
+    $('said').textContent = 'Connection lost. Trying again.'
+    next = null; setTimeout(connect, 2000)
+  }
+}
+
+function ask() {
+  send({ look: { ...hand, rocks: pressed('rocks'), lines: pressed('lines') } })
+  hand.dx = hand.dy = hand.zoom = 0
+}
+
+/** Shows a picture with the next refresh of the screen, and lets the server draw another one meanwhile. */
+function arrive(bytes) {
+  const behind = next !== null
+  seenBytes += bytes.byteLength
+  next = bytes
+  if (behind) return
+  ask()
+  requestAnimationFrame(() => {
+    const late = next !== bytes
+    pen.putImageData(new ImageData(new Uint8ClampedArray(next), canvas.width, canvas.height), 0, 0)
+    next = null; frames++
+    names()
+    const now = performance.now()
+    if (now - since > 1000) { rate = Math.round(frames * 1000 / (now - since)); frames = 0; since = now }
+    if (late) ask()
+  })
+}
+
+function hear(news) {
+  if (!news.ready) { $('said').textContent = news.doing; setTimeout(ask, 400); return }
+  if (!started) { started = true; $('said').textContent = ''; begin(); watch() }
+  state = news.state
+  $('day').textContent = state.day
+  asteroids = news.rocks
+  if (story) follow()
+  $('count').textContent = (news.rocks ? `${number(news.rocks)} asteroids and comets on their real orbits, ${rate} pictures a second` : news.asteroids || 'Loading the asteroids') + `. ${far(state.away)} from ${label(state.target)}`
+  const at = story ? -1 : PACES.findIndex(p => Math.abs(p[0] - Math.abs(state.pace)) < 1e-9)
+  if (document.activeElement !== $('pace') && at >= 0) { $('pace').value = state.pace < 0 ? -at : at; fast() }
+  for (const b of $('planets').children) b.setAttribute('aria-current', b.dataset.id === state.target)
+}
+
+const label = id => shown?.id === id ? shown.name : state.labels.find(l => l.id === id)?.name ?? 'here'
+const far = km => km > 3e7 ? `${number(km / 149597870.7, 2)} AU` : km > 1e6 ? `${number(km / 1e6, 1)} million km` : `${number(km, km < 10 ? 1 : 0)} km`
+
+/** The picture covers the window, so a part of it may be outside. */
+function fit() {
+  const s = Math.max(innerWidth / canvas.width, innerHeight / canvas.height)
+  return { s, x: (innerWidth - canvas.width * s) / 2, y: (innerHeight - canvas.height * s) / 2 }
+}
+
+function names() {
+  if (!state) return
+  const { s, x, y } = fit()
+  const here = new Set()
+  for (const l of state.labels) {
+    let b = buttons.get(l.id)
+    if (!b) {
+      b = el('button', l.name, { className: l.moon ? 'moon' : '' })
+      b.onclick = () => visit(l.id)
+      buttons.set(l.id, b); $('names').append(b)
+    }
+    here.add(l.id)
+    b.classList.toggle('here', l.id === state.target)
+    b.hidden = state.flying && l.id !== state.target
+    b.style.transform = `translate(${Math.round(l.x * s + x)}px, ${Math.round(l.y * s + y - 14)}px)`
+  }
+  for (const [id, b] of buttons) if (!here.has(id)) { b.remove(); buttons.delete(id) }
+}
+
+// ---- the hand
+
+const fingers = new Map()
+let moved = 0
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, e); moved = 0; canvas.classList.add('held') }
+canvas.onpointermove = e => {
+  const old = fingers.get(e.pointerId)
+  if (!old) return
+  const dx = e.clientX - old.clientX, dy = e.clientY - old.clientY
+  if (fingers.size === 1) { hand.dx += dx / innerHeight; hand.dy += dy / innerHeight } else {
+    const other = [...fingers.values()].find(f => f.pointerId !== e.pointerId)
+    hand.zoom += Math.log(Math.max(10, Math.hypot(e.clientX - other.clientX, e.clientY - other.clientY)) / Math.max(10, Math.hypot(old.clientX - other.clientX, old.clientY - other.clientY)))
+  }
+  moved += Math.abs(dx) + Math.abs(dy)
+  fingers.set(e.pointerId, e)
+}
+canvas.onpointerup = canvas.onpointercancel = e => {
+  fingers.delete(e.pointerId)
+  if (!fingers.size) canvas.classList.remove('held')
+  if (e.type === 'pointerup' && moved < 5 && state) { // a click on a world
+    const { s, x, y } = fit()
+    const px = (e.clientX - x) / s, py = (e.clientY - y) / s
+    const hit = state.labels.filter(l => Math.hypot(l.cx - px, l.cy - py) < Math.max(12, l.r)).sort((a, b) => a.r - b.r)[0]
+    if (hit) visit(hit.id)
+  }
+}
+canvas.addEventListener('wheel', e => { e.preventDefault(); hand.zoom -= e.deltaY * (e.deltaMode ? 0.05 : 0.0022) }, { passive: false })
+canvas.onkeydown = e => {
+  const step = { ArrowLeft: ['dx', .04], ArrowRight: ['dx', -.04], ArrowUp: ['dy', .04], ArrowDown: ['dy', -.04], '+': ['zoom', .15], '=': ['zoom', .15], '-': ['zoom', -.15] }[e.key]
+  if (step) { hand[step[0]] += step[1]; e.preventDefault() }
+}
+
+// ---- worlds
+
+async function begin() {
+  const start = await (await fetch('/api/worlds')).json()
+  for (const w of start.worlds) if (w.story) stories.add(w.id)
+  $('planets').replaceChildren(...ROW.map(id => start.worlds.find(w => w.id === id)).filter(Boolean).map(w => { const b = el('button', w.name); b.dataset.id = w.id; b.onclick = () => visit(w.id); return b }))
+}
+
+/** Flies there, and tells its story. @param tour true if nobody clicked */
+async function visit(id, tour = false) {
+  if (story) closeLife()
+  if (!tour) endTour()
+  send({ go: id })
+  hush()
+  const mine = ++telling
+  const speaks = stories.has(id) && pressed('voice')
+  if (speaks) tell(id, mine) // at once: some browsers allow no sound that comes later than the click
+  const reply = await fetch(`/api/world/${encodeURIComponent(id)}`)
+  if (!reply.ok || mine !== telling) return
+  const world = await reply.json()
+  show(world)
+  if (!speaks && tour) setTimeout(() => mine === telling && onward(), 14000)
+}
+
+const span = days => days >= 730 ? `${good(days / 365.25)} years` : days >= 2 ? `${good(days)} days` : `${good(days * 24)} hours`
+
+function show(w) {
+  shown = w
+  $('panel').hidden = false; $('panel').scrollTop = 0
+  $('name').textContent = w.name
+  $('kind').textContent = w.id === 'sun' ? 'Star' : w.parent !== 'sun' ? `Moon of ${w.parentName}` : ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(w.id) ? 'Planet' : ['pluto', 'ceres', 'eris', 'haumea', 'makemake'].includes(w.id) ? 'Dwarf planet' : ['halley', '67p'].includes(w.id) ? 'Comet' : 'Small world'
+  $('story').hidden = !w.story
+  $('text').textContent = w.story
+  const facts = []
+  if (w.radius) facts.push([w.guess ? 'Width, a guess' : 'Width', `${good(w.radius * 2)} km`])
+  if (w.id !== 'earth' && w.radius && !w.guess) facts.push(['Compared with Earth', w.radius > 6371 ? `${good(w.radius / 6371)} times as wide` : `${number(w.radius / 63.71, w.radius < 60 ? 3 : 1)}% as wide`])
+  if (w.gravity) facts.push(['Gravity', `${good(w.gravity)} m/s²`], ['If you weigh 60 kg', `it feels like ${good(60 * w.gravity / 9.82)} kg`])
+  if (w.escape) facts.push(['Speed to escape', w.escape < 0.1 ? `${number(w.escape * 3600)} km/h` : `${good(w.escape)} km/s`])
+  if (w.density) facts.push(['Density, water is 1', good(w.density)])
+  if (w.day && w.parent === 'sun' || w.id === 'sun') facts.push(['Turns once in', span(Math.abs(w.day) / 24) + (w.day < 0 ? ', backwards' : '')])
+  if (w.year) facts.push([w.parent === 'sun' ? 'Around the Sun in' : `Around ${w.parentName} in`, span(w.year)], [`Distance to ${w.parent === 'sun' ? 'the Sun' : w.parentName}`, w.distance > 1e7 ? `${number(w.distance / 1e6)} million km` : `${number(w.distance)} km`])
+  if (w.parent === 'sun') facts.push(['Sunlight needs', w.distance / 299792.458 < 5400 ? `${number(w.distance / 299792.458 / 60, 1)} minutes` : `${number(w.distance / 299792.458 / 3600, 1)} hours`])
+  $('facts').replaceChildren(...facts.map(([a, b]) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); return d }))
+  $('source').textContent = `Surface: ${w.clouds ? `NASA satellite pictures, with the clouds of ${w.clouds}` : w.source}.`
+  $('photos').replaceChildren(...w.photos.map(p => {
+    const b = el('button'), img = el('img', null, { src: `/api/photo/${encodeURIComponent(p.id)}`, alt: p.title, loading: 'lazy' })
+    img.onerror = () => { img.replaceWith(el('small', 'This photo did not arrive from NASA.')) }
+    b.append(img, el('b', p.title), el('small', `${p.credit}, ${p.date}`))
+    b.onclick = () => enlarge(p)
+    return b
+  }))
+  if (!w.photos.length && w.id !== 'sun') $('photos').append(el('p', 'There is no photo from close by in this demo.'))
+  $('moons').replaceChildren()
+  if (w.moons.length) {
+    const all = el('div')
+    const fill = most => all.replaceChildren(...w.moons.slice(0, most).map(m => { const b = el('button', m.name); b.onclick = () => visit(m.id); return b }), ...(w.moons.length > most ? [el('button', `Show all ${w.moons.length}`, { onclick: () => fill(1000) })] : []))
+    fill(24)
+    $('moons').append(el('h3', w.moons.length === 1 ? 'Its moon' : `Its ${w.moons.length} moons`), all)
+  }
+}
+$('close').onclick = () => { $('panel').hidden = true; endTour(); hush() }
+
+function enlarge(p) {
+  const box = $('big')
+  Object.assign(box.querySelector('img'), { src: `/api/photo/${encodeURIComponent(p.id)}`, alt: p.title })
+  const link = el('a', `${p.id} at NASA`, { href: `https://images.nasa.gov/details/${encodeURIComponent(p.id)}`, target: '_blank', rel: 'noopener' })
+  const foot = el('p', `${p.credit}, ${p.date}. `); foot.append(link)
+  box.querySelector('div').replaceChildren(el('b', p.title), el('p', p.text), foot)
+  box.showModal()
+}
+$('closebig').onclick = () => $('big').close()
+
+// ---- the voice, and the tour
+
+const narrator = $('narrator')
+function hush() { narrator.pause(); narrator.onended = narrator.onerror = null; $('say').textContent = 'Listen'; softer(false) }
+
+function tell(id, mine = ++telling) {
+  hush()
+  $('say').textContent = 'Stop'
+  const done = () => { if (mine !== telling) return; $('say').textContent = 'Listen'; if (stop >= 0) setTimeout(() => mine === telling && onward(), 1500) }
+  narrator.src = `/api/voice/${id}`
+  narrator.onended = () => { softer(false); done() }
+  narrator.onplaying = () => softer(true)
+  narrator.onerror = () => { if (mine === telling) { $('said').textContent = 'The narrator could not start.'; $('say').textContent = 'Listen'; if (stop >= 0) setTimeout(() => mine === telling && onward(), 12000) } }
+  narrator.play().catch(e => {
+    if (mine !== telling || e.name !== 'NotAllowedError') return
+    $('say').textContent = 'Listen'
+    $('said').textContent = 'Your browser blocked the voice. Press Listen, or allow sound for this page.'
+  })
+}
+$('say').onclick = () => { if ($('say').textContent === 'Stop') { ++telling; hush(); endTour() } else { $('said').textContent = ''; tell(shown.id) } }
+
+const onward = () => stop >= 0 && go(stop + 1)
+function go(to) {
+  if (to >= TOUR.length) { endTour(); send({ go: 'sun' }); return }
+  stop = to
+  $('said').textContent = `Grand Tour, stop ${stop + 1} of ${TOUR.length}`
+  if (pressed('voice') && TOUR[stop + 1]) fetch(`/api/voice/${TOUR[stop]}`).then(() => fetch(`/api/voice/${TOUR[stop + 1]}`)).catch(() => {}) // so that it is ready
+  visit(TOUR[stop], true)
+}
+function endTour() { if (stop < 0) return; stop = -1; $('tour').textContent = 'Grand Tour'; $('said').textContent = '' }
+$('tour').onclick = () => {
+  if (stop >= 0) { ++telling; hush(); endTour(); return }
+  $('tour').textContent = 'End the tour'; send({ pace: 10 * MINUTE }); go(0)
+}
+
+// ---- time and switches
+
+const pressed = id => $(id).getAttribute('aria-pressed') === 'true'
+for (const id of ['voice', 'music', 'rocks', 'lines']) $(id).onclick = () => {
+  const on = !pressed(id); $(id).setAttribute('aria-pressed', on)
+  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (story) resume(); else if (!on && stop < 0) { ++telling; hush() } }
+  if (id === 'music') { $('music').textContent = on ? 'Music on' : 'Music off'; tune() }
+}
+function fast() { const v = +$('pace').value, p = PACES[Math.abs(v)]; $('fast').textContent = p[1] + (v < 0 ? ', backwards' : '') }
+$('pace').oninput = () => { fast(); const v = +$('pace').value; send({ pace: Math.sign(v) * PACES[Math.abs(v)][0] }) }
+$('pace').onchange = () => $('pace').blur()
+$('now').onclick = () => send({ now: true })
+$('eclipse').onclick = async () => {
+  endTour(); hush(); ++telling
+  send({ eclipse: true })
+  $('said').textContent = 'Look for the dark spot: the shadow of the Moon crosses the Earth'
+  setTimeout(() => { if (stop < 0) $('said').textContent = '' }, 28000)
+  const reply = await fetch('/api/world/earth'); if (reply.ok) show(await reply.json())
+}
+
+// ---- search
+
+let asked = 0
+$('find').oninput = async () => {
+  const mine = ++asked, q = $('find').value.trim()
+  if (!q) { $('found').hidden = true; return }
+  await new Promise(r => setTimeout(r, 120))
+  if (mine !== asked) return
+  const all = await (await fetch(`/api/find?q=${encodeURIComponent(q)}`)).json()
+  if (mine !== asked) return
+  $('found').hidden = false
+  $('found').replaceChildren(...all.map(w => { const li = el('li'), b = el('button', w.name, { type: 'button' }); b.onclick = () => { $('found').hidden = true; $('find').value = ''; visit(w.id) }; li.append(b); return li }))
+  if (!all.length) { const li = el('li'); li.append(el('p', 'Nothing has this name or number.')); $('found').append(li) }
+}
+$('search').onsubmit = e => { e.preventDefault(); $('found').querySelector('button')?.click() }
+$('search').onkeydown = e => { if (e.key === 'Escape') $('found').hidden = true }
+document.addEventListener('pointerdown', e => { if (!$('search').contains(e.target)) $('found').hidden = true })
+
+// ---- the life of the Sun
+
+const HEAVY = 12 // the chapter where another Sun begins
+let story = null, playing = false, mine4 = 0, dragging = false
+
+async function openLife(at) {
+  endTour(); ++telling; hush()
+  $('panel').hidden = true
+  story ??= await (await fetch('/api/life')).json()
+  document.body.classList.add('life')
+  for (const id of ['chapters', 'play', 'star']) $(id).hidden = false
+  $('line').replaceChildren(...story.chapters.map(c => { const d = el('div', null, { title: c.title }); d.append(el('i')); return d }))
+  $('line').setAttribute('aria-valuemax', story.chapters.length)
+  tune(); modes(at < HEAVY ? 1 : 2)
+  chapter(at)
+}
+
+function closeLife(tell = false) {
+  story = null; playing = false; ++mine4
+  hush()
+  document.body.classList.remove('life')
+  for (const id of ['chapters', 'play', 'star']) $(id).hidden = true
+  $('said').textContent = ''
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  if (tell) send({ life: -1 })
+  tune(); modes(0)
+}
+
+const modes = n => [...$('modes').children].forEach((b, i) => b.setAttribute('aria-current', i === n))
+
+/** Tells a chapter from its beginning. The picture takes as long as the voice. */
+function chapter(n) {
+  const c = story.chapters[n], mine = ++mine4
+  playing = true
+  $('pause').textContent = 'Pause'
+  $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text
+  modes(n < HEAVY ? 1 : 2)
+  hush()
+  const guess = Math.max(15, c.text.length / 13.5)
+  const after = story.chapters[n + 1]
+  const go = seconds => send({ life: n, lasts: seconds, play: true })
+  const done = () => { if (mine !== mine4 || !playing) return; if (n === HEAVY - 1 || n === story.chapters.length - 1) finish(n); else chapter(n + 1) }
+  if (!pressed('voice')) { go(guess); silent(mine, guess, done); return }
+  go(guess)
+  narrator.src = `/api/voice/${c.id}`
+  narrator.onloadedmetadata = () => { if (mine === mine4) go(narrator.duration + 1.8) }
+  narrator.onplaying = () => softer(true)
+  narrator.onended = () => { softer(false); setTimeout(done, 1800) }
+  narrator.onerror = () => { if (mine === mine4) silent(mine, guess, done) }
+  narrator.play().catch(e => { if (mine === mine4 && e.name === 'NotAllowedError') silent(mine, guess, done) })
+  if (after) fetch(`/api/voice/${after.id}`).catch(() => {}) // so that it is ready
+}
+
+/** The last picture stays. */
+function finish(n) { playing = false; ++mine4; $('pause').textContent = 'Again'; send({ life: n + .9999, play: false }) }
+
+/** Without a voice, the pictures say when a chapter is over. */
+function silent(mine, seconds, done) {
+  const look = setInterval(() => {
+    if (mine !== mine4) clearInterval(look)
+    else if (state.life && state.life.chapter + state.life.u >= Math.floor(state.life.chapter) + .999) { clearInterval(look); done() }
+  }, 300)
+}
+
+const where = () => state.life ? state.life.chapter + state.life.u : 0
+
+function halt() {
+  playing = false; ++mine4; hush()
+  $('pause').textContent = 'Play'
+  send({ life: where(), lasts: 20, play: false })
+}
+const resume = () => { if (story && playing) chapter(Math.floor(where())) }
+$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (where() < HEAVY ? 0 : HEAVY) : Math.floor(where()))
+$('back').onclick = () => chapter(Math.max(0, Math.floor(where()) - (where() % 1 > .25 ? 0 : 1)))
+$('on').onclick = () => chapter(Math.min(story.chapters.length - 1, Math.floor(where()) + 1))
+
+function drag(e) {
+  const box = $('line').getBoundingClientRect(), n = story.chapters.length
+  const at = Math.min(n - .001, Math.max(0, (e.clientX - box.left) / box.width * n))
+  if (playing) halt()
+  const c = story.chapters[Math.floor(at)]
+  $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text; $('pause').textContent = 'Play'
+  modes(at < HEAVY ? 1 : 2)
+  send({ life: at, lasts: 20, play: false })
+}
+$('line').onpointerdown = e => { dragging = true; $('line').setPointerCapture(e.pointerId); drag(e) }
+$('line').onpointermove = e => { if (dragging) drag(e) }
+$('line').onpointerup = $('line').onpointercancel = () => { dragging = false }
+$('line').onkeydown = e => { if (e.key === 'ArrowRight') $('on').click(); if (e.key === 'ArrowLeft') $('back').click() }
+for (const b of $('modes').children) b.onclick = () => b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'cloud' ? 0 : HEAVY)
+
+/** Writes down what the star is like at this moment. */
+function follow() {
+  const s = state.life
+  if (!s) return
+  ;[...$('line').children].forEach((d, i) => { d.firstChild.style.width = `${100 * Math.min(1, Math.max(0, s.chapter + s.u - i))}%` })
+  $('line').setAttribute('aria-valuenow', (s.chapter + s.u).toFixed(1))
+  $('age').textContent = s.age; $('stage').textContent = s.stage
+  const gone = s.chapter === 0 && s.u < .6, dead = s.radius < .001
+  const many = n => n >= 1e6 ? `${number(n / 1e6)} million` : n < 1e-4 ? 'almost 0' : good(n)
+  const facts = gone ? [['Mass', '1 Sun, still a cloud']] : [
+    ['Width', dead ? 'about 20 km' : s.radius < .1 ? `${good(s.radius * 109.2)} Earths` : `${good(s.radius)} ${s.radius === 1 ? 'Sun' : 'Suns'}`],
+    ['Brightness', `${many(s.light)} ${many(s.light) === '1' ? 'Sun' : 'Suns'}`],
+    ['Surface', s.star === 20 && s.chapter > 13 && s.light !== 1 && dead ? 'very hot' : `${number(Math.round(s.heat / 10) * 10)} K`],
+    ['Mass', `${good(s.mass)} ${good(s.mass) === '1' ? 'Sun' : 'Suns'}`]]
+  $('now4').replaceChildren(...facts.map(([a, b]) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); return d }))
+  diagram(s, gone || dead)
+}
+
+const heatColor = k => k < 3700 ? '#ff8a4d' : k < 5200 ? '#ffb36b' : k < 6500 ? '#ffe2a8' : k < 10000 ? '#f4f3ff' : '#a9c2ff'
+function diagram(s, none) {
+  const c = $('map').getContext('2d'), W = 560, H = 380, L = 74, B = 330
+  c.clearRect(0, 0, W, H)
+  const x = k => L + (Math.log10(140000) - Math.log10(k)) / (Math.log10(140000) - Math.log10(2200)) * (W - L - 12)
+  const y = l => 16 + (6 - Math.log10(l)) / 10 * (B - 16)
+  c.strokeStyle = '#ffffff24'; c.lineWidth = 1; c.fillStyle = '#a9a493'; c.font = '21px "Avenir Next", system-ui, sans-serif'
+  c.textAlign = 'right'
+  for (const [l, t] of [[1e4, '10,000'], [1, '1'], [1e-4, '0.0001']]) { c.beginPath(); c.moveTo(L, y(l)); c.lineTo(W, y(l)); c.stroke(); c.fillText(t === '10,000' ? '10⁴' : t === '1' ? '1' : '10⁻⁴', L - 10, y(l) + 7) }
+  c.textAlign = 'center'
+  for (const k of [100000, 30000, 10000, 3000]) c.fillText(`${number(k)} K`, Math.min(W - 40, Math.max(L + 44, x(k))), H - 18)
+  const points = s.star === 20 ? story.heavy : story.sun
+  for (const [past, color, wide] of [[false, '#ffffff38', 2], [true, '#ffc46b', 3.5]]) {
+    c.beginPath(); c.strokeStyle = color; c.lineWidth = wide; let first = true
+    for (const [i, k, l] of points) { if (past && i > s.step) break; first ? c.moveTo(x(k), y(l)) : c.lineTo(x(k), y(l)); first = false }
+    c.stroke()
+  }
+  if (none || s.light < 1e-4) return
+  c.beginPath(); c.fillStyle = heatColor(s.heat); c.arc(Math.min(W - 12, x(s.heat)), Math.min(B, y(Math.min(1e6, s.light))), 9, 0, 7); c.fill()
+  c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke()
+}
+
+// ---- music, made by the server
+
+let sound = null, volume = null, song = '', running = null
+const songs = new Map()
+
+/** Plays the right piece, or none. Browsers only allow it after a first click. */
+async function tune() {
+  if (!sound) return
+  const want = pressed('music') ? story ? 'life' : 'tonight' : ''
+  if (want === song) return
+  song = want
+  const now = sound.currentTime
+  if (running) { const old = running; running = null; old.gain.gain.setTargetAtTime(0, now, 1.2); setTimeout(() => old.source.stop(), 6000) }
+  if (!want) return
+  if (!songs.has(want)) songs.set(want, fetch(`/api/music/${want}`).then(r => r.arrayBuffer()).then(b => sound.decodeAudioData(b)))
+  let piece
+  try { piece = await songs.get(want) } catch { songs.delete(want); song = ''; return }
+  if (song !== want || running) return
+  const source = sound.createBufferSource(), gain = sound.createGain()
+  source.buffer = piece; source.loop = true
+  gain.gain.value = 0; gain.gain.setTargetAtTime(1, sound.currentTime, 2)
+  source.connect(gain).connect(volume); source.start()
+  running = { source, gain }
+}
+
+/** While the narrator speaks, the music steps back. */
+function softer(on) { volume?.gain.setTargetAtTime(on ? .2 : .42, sound.currentTime, on ? .5 : 1.4) }
+
+function wake() {
+  if (!sound) { sound = new AudioContext(); volume = sound.createGain(); volume.gain.value = narrator.paused ? .42 : .2; volume.connect(sound.destination) }
+  if (sound.state === 'suspended') sound.resume()
+  tune()
+}
+for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () => { if (started) wake() })
+
+// ---- under the hood
+
+const STEPS = { paint: ['Worlds and light', '#ffc46b'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const curve = []
+let looked = performance.now()
+
+async function watch() {
+  if ($('techhead').getAttribute('aria-expanded') === 'true' || !curve.length) try {
+    const reply = await fetch('/api/tech')
+    if (reply.ok) engine(await reply.json())
+  } catch { /* the server is away, and connect() says so */ }
+  setTimeout(watch, 1000)
+}
+
+const rows = (id, all) => $(id).replaceChildren(...all.filter(Boolean).flatMap(([a, b]) => [el('dt', a), el('dd', b)]))
+const mb = n => n >= 1e9 ? `${number(n / 1e9, 1)} GB` : `${number(n / 1e6)} MB`
+
+function engine(t) {
+  const now = performance.now(), flow = seenBytes * 1000 / (now - looked)
+  looked = now; seenBytes = 0
+  $('techshort').textContent = `${rate} pictures/s`
+  $('load').textContent = t.gpu.load < 0 ? 'GPU' : `${t.gpu.load}%`
+  $('gpu').textContent = `${t.gpu.load < 0 ? '' : 'GPU load, '}${t.gpu.name}${t.gpu.cores ? `, ${t.gpu.cores} cores` : ''}`
+  curve.push(Math.max(0, t.gpu.load)); if (curve.length > 60) curve.shift()
+  const c = $('curve').getContext('2d'); c.clearRect(0, 0, 300, 76)
+  c.beginPath(); c.moveTo(300 - (curve.length - 1) * 5, 76)
+  curve.forEach((v, i) => c.lineTo(300 - (curve.length - 1 - i) * 5, 74 - v * .7))
+  c.lineTo(300, 76); c.closePath(); c.fillStyle = '#ffc46b55'; c.fill()
+  c.beginPath(); curve.forEach((v, i) => c.lineTo(300 - (curve.length - 1 - i) * 5, 74 - v * .7)); c.strokeStyle = '#ffc46b'; c.lineWidth = 2.5; c.stroke()
+  const orbits = t.orbits * rate
+  rows('numbers', [['Orbits solved', orbits ? `${number(orbits / 1e6)} million/s` : 'none now'], t.gpu.memory > 0 && ['GPU memory in use', mb(t.gpu.memory)], ['Pictures to the browser', `${number(flow / 1e6)} MB/s`]])
+  const time = { ...t.steps }
+  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0)
+  const parts = Object.entries(STEPS).map(([id, [name, color]]) => ({ name, color, ms: time[id] ?? 0 })), all = parts.reduce((a, p) => a + p.ms, 0)
+  $('frame').textContent = `${number(all, 1)} ms`
+  $('bar').replaceChildren(...parts.map(p => { const d = el('div', null, { title: `${p.name}: ${p.ms.toFixed(2)} ms` }); d.style.cssText = `flex:${p.ms / (all || 1)} 0 0;background:${p.color}`; return d }))
+  $('key').replaceChildren(...parts.map(p => { const d = el('div'), i = el('i'); i.style.background = p.color; d.append(i, p.name, el('span', p.ms.toFixed(2))); return d }))
+  rows('stack', [
+    ['Java on the GPU', `TornadoVM ${t.versions.tornadovm}, ${t.gpu.backend[0] + t.gpu.backend.slice(1).toLowerCase().replace('ptx', 'PTX')}`],
+    ['Kernels', `${Object.keys(t.steps).length} for each picture`],
+    ['Voice', `Kokoro in jinfer ${t.versions.jinfer}, CPU`],
+    t.voice.busy ? ['', 'Speaking a new story now'] : t.voice.last && ['', t.voice.last],
+    ['Music', t.music || 'made with TornadoVM'],
+    ['Web', `Quarkus ${t.versions.quarkus}`],
+    ['JVM', `Java ${t.jvm.version}`],
+    ['CPU load of it', `${number(t.jvm.cpu, 1)}% of ${t.jvm.cores} cores`],
+    ['Java heap', mb(t.jvm.heap)]])
+}
+$('techhead').onclick = () => { const open = $('techhead').getAttribute('aria-expanded') !== 'true'; $('techhead').setAttribute('aria-expanded', open); $('techbody').hidden = !open }
+if (innerWidth < 900) $('techhead').click()
+
+// ---- credits
+
+function table(rows) {
+  const t = el('table')
+  for (const row of rows) { const tr = el('tr'); row.forEach((c, i) => { const cell = el(i ? 'td' : 'th'); if (!i) cell.scope = 'row'; cell.append(c ?? ''); tr.append(cell) }); t.append(tr) }
+  return t
+}
+const link = (text, url) => url ? el('a', text, { href: url, target: '_blank', rel: 'noopener' }) : text
+$('thanks').onclick = async () => {
+  const c = await (await fetch('/api/credits')).json()
+  const list = texts => texts.map(t => el('p', t))
+  $('creditbody').replaceChildren(
+    ...list(c.thanks),
+    el('h3', 'What is real here'), table(c.honest),
+    el('h3', 'Data'), table(c.data.map(d => [link(d.name, d.url), d.by, d.for])),
+    el('h3', 'Missions whose pictures and measurements you see'), el('p', c.missions.join(', ') + '.'),
+    el('h3', 'Papers and books'), ...c.papers.map(p => { const e = el('p', p.text + ' '); if (p.url) e.append(link('Read it', p.url)); return e }),
+    el('h3', 'Software'), table(c.software.map(s => [link(s.name, s.url), s.by, s.for, s.license])),
+    el('h3', 'Maps'), table(c.maps.map(m => [{ sky: 'Milky Way', 'earth-night': 'Earth by night', 'earth-today': 'Clouds of the Earth' }[m.name] ?? m.name[0].toUpperCase() + m.name.slice(1), m.thanks])),
+    el('h3', `Photos (${c.photos.length})`), table(c.photos.map(p => [p.world, link(p.title, `https://images.nasa.gov/details/${encodeURIComponent(p.id)}`), p.credit, p.date])))
+  $('credits').showModal()
+  $('creditbody').scrollTop = 0
+}
+$('closecredits').onclick = () => $('credits').close()
+
+connect()
