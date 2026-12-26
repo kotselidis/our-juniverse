@@ -76,6 +76,18 @@ class PilotTest {
             plan.execute();
             System.out.printf("With fuel for a minute: %d never, %d safe%n", ends.get(0), ends.get(1));
             assertTrue(ends.get(0) > Futures.COUNT / 4 && ends.get(1) > 1000, "a minute should be hard, but possible");
+            for (double high : new double[] {8, 4, 2, 1, 0.4}) { // just before the feet touch the ground, no place becomes a bad one that is not steep
+                var low = pilot(sites);
+                low.x = 330;
+                low.z = low.ground(330, 0) + high;
+                low.vx = -0.2;
+                low.vz = -1.2;
+                ends.init(0);
+                Space.tell(low, now);
+                plan.execute();
+                System.out.printf("From %.1f m: %d never, %d safe, %d hard, %d slide, %d steep%n", high, ends.get(0), ends.get(1), ends.get(2), ends.get(3), ends.get(4));
+                assertTrue(ends.get(2) + ends.get(3) < Futures.COUNT / 100, "the computer pilot scrapes over the ground");
+            }
             ends.init(0);
             Space.tell(start, now);
             plan.execute();

@@ -83,8 +83,8 @@ final class Pilot {
         wants = Math.clamp(wants + hands.up * 1.6 * dt, -12, 3);
         if (goes != null) {
             double dx = goes[0] - x, dy = goes[1] - y, far = Math.hypot(dx, dy);
-            px = Futures.push((float) dx, (float) far, (float) vx);
-            py = Futures.push((float) dy, (float) far, (float) vy);
+            px = Futures.push((float) dx, (float) far, (float) vx, (float) high());
+            py = Futures.push((float) dy, (float) far, (float) vy, (float) high());
             wants = Futures.climb((float) far, (float) Math.hypot(vx, vy), (float) high(), (float) fuel);
             helped = true;
         }

@@ -61,9 +61,9 @@ final class Futures {
         return slides > SLIDE ? SLIDES : falls > FALL - 0.754f * slides ? HARD : steep > SLOPE ? STEEP : SAFE;
     }
 
-    /** How the computer pilot wants to be pushed along one axis. @param to how far the spot is on this axis @param far how far it is @param speed on this axis */
-    static float push(float to, float far, float speed) {
-        float quick = TornadoMath.min(22f, TornadoMath.min(0.35f * far, TornadoMath.sqrt(far)));
+    /** How the computer pilot wants to be pushed along one axis. @param to how far the spot is on this axis @param far how far it is @param speed on this axis @param high above the ground: close to it, it has to go up first */
+    static float push(float to, float far, float speed, float high) {
+        float quick = TornadoMath.min(TornadoMath.min(22f, 0.3f + 0.9f * TornadoMath.max(0f, high)), TornadoMath.min(0.35f * far, TornadoMath.sqrt(far)));
         return (to / TornadoMath.max(0.01f, far) * quick - speed) * 0.7f;
     }
 
@@ -73,7 +73,7 @@ final class Futures {
         float needs = 5f + 6f * TornadoMath.log(1f + 0.31f * TornadoMath.max(0f, high));
         float hurry = TornadoMath.max(0f, TornadoMath.min(1f, 1.6f * needs / TornadoMath.max(0.1f, lasts) - 1f));
         float near = -TornadoMath.min(8f, 0.55f + 1.15f * hurry + (0.17f + 0.13f * hurry) * high);
-        float way = -TornadoMath.max(-2f, TornadoMath.min(7f, (high - 9f) / (2f * TornadoMath.sqrt(far) + 1f)));
+        float way = high > 9f ? -TornadoMath.min(7f, (high - 9f) / (2f * TornadoMath.sqrt(far) + 1f)) : TornadoMath.min(3f, (9f - high) * 0.6f); // close to the ground it goes up again
         float s = TornadoMath.max(0f, TornadoMath.min(1f, (far + 2.5f * speed - 4f) / 10f));
         return near * (1f - s) + way * s;
     }
@@ -113,8 +113,8 @@ final class Futures {
                 } else if (fuel <= 0f) {
                     i = 1000;
                 } else {
-                    float px = push(dx, far, vx);
-                    float py = push(dy, far, vy);
+                    float px = push(dx, far, vx, high);
+                    float py = push(dy, far, vy, high);
                     float much = TornadoMath.max(1f, TornadoMath.sqrt(px * px + py * py) / LEAN);
                     ax += (px / much - ax) * STEP;
                     ay += (py / much - ay) * STEP;
