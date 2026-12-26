@@ -411,7 +411,7 @@ const last = n => n === story.chapters.length - 1 || !story.id && n === HEAVY - 
 
 const modes = n => [...$('modes').children].forEach((b, i) => b.setAttribute('aria-current', i === n))
 
-/** Tells a chapter from its beginning. The picture takes as long as the voice. @param u where to begin, if we hear the radio */
+/** Tells a chapter. The picture takes as long as the voice. @param u where to begin, 0 is its first word and 1 its end */
 function chapter(n, u = 0) {
   const c = story.chapters[n], mine = ++mine4
   playing = true; shows = n
@@ -421,13 +421,17 @@ function chapter(n, u = 0) {
   hush()
   const guess = Math.max(15, c.text.length / 13.5)
   const after = story.chapters[n + 1]
-  const go = seconds => tale(n, seconds, true)
+  const go = seconds => tale(n + u, seconds, true)
   const done = () => { if (mine !== mine4 || !playing) return; if (last(n)) finish(n); else chapter(n + 1) }
   if (c.radio) { landing(n, u, mine, done); return }
   if (!pressed('voice')) { go(guess); silent(mine, guess, done); return }
   go(guess)
   narrator.src = `/api/voice/${c.id}`
-  narrator.onloadedmetadata = () => { if (mine === mine4) go(narrator.duration + 1.8) }
+  narrator.onloadedmetadata = () => {
+    if (mine !== mine4) return
+    if (u > 0) narrator.currentTime = Math.min(narrator.duration - .05, u * (narrator.duration + 1.8))
+    go(narrator.duration + 1.8)
+  }
   narrator.onplaying = () => softer(true)
   narrator.onended = () => { softer(false); setTimeout(done, 1800) }
   narrator.onerror = () => { if (mine === mine4) silent(mine, guess, done) }
@@ -454,7 +458,7 @@ function landing(n, u, mine, done) {
 /** Keeps the radio at the same second as the picture, and writes down who speaks. */
 function listen(t, c) {
   const at = c.heard + t.u * c.seconds
-  if (!radio.paused && radio.readyState > 0 && Math.abs(radio.currentTime - at) > .4) radio.currentTime = at
+  if (!radio.paused && !radio.seeking && radio.readyState > 0 && Math.abs(radio.currentTime - at) > .4) radio.currentTime = at
   const words = t.down?.words ? `${t.down.who}: ${t.down.words}` : ''
   if ($('said').textContent !== words) $('said').textContent = words
 }
@@ -466,7 +470,7 @@ function finish(n) { playing = false; ++mine4; $('pause').textContent = 'Again';
 function silent(mine, seconds, done) {
   const look = setInterval(() => {
     if (mine !== mine4) clearInterval(look)
-    else if (here()?.u >= .999) { clearInterval(look); done() }
+    else if (here()?.chapter === shows && here().u >= .999) { clearInterval(look); done() }
   }, 300)
 }
 
@@ -478,24 +482,29 @@ function halt() {
   $('pause').textContent = 'Play'
   tale(where(), 20, false)
 }
-const part = () => story.chapters[Math.floor(where())]?.radio ? where() % 1 : 0
-const resume = () => { if (story && playing) chapter(Math.floor(where()), part()) }
-$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (story.id || where() < HEAVY ? 0 : HEAVY) : Math.floor(where()), $('pause').textContent === 'Again' ? 0 : part())
-$('back').onclick = () => chapter(Math.max(0, Math.floor(where()) - (where() % 1 > .25 ? 0 : 1)))
-$('on').onclick = () => chapter(Math.min(story.chapters.length - 1, Math.floor(where()) + 1))
+const resume = () => { if (story && playing) chapter(Math.floor(where()), where() % 1) }
+$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (story.id || where() < HEAVY ? 0 : HEAVY) : Math.floor(where()), $('pause').textContent === 'Again' ? 0 : where() % 1)
+$('back').onclick = () => chapter(Math.max(0, shows - (here()?.chapter === shows && here().u > .25 ? 0 : 1)))
+$('on').onclick = () => chapter(Math.min(story.chapters.length - 1, shows + 1))
 
+let went = false, dropped = 0 // whether it played before the drag, and where the drag ended
 function drag(e) {
   const box = $('line').getBoundingClientRect(), n = story.chapters.length
   const at = Math.min(n - .001, Math.max(0, (e.clientX - box.left) / box.width * n))
   if (playing) halt()
+  dropped = at
   const c = story.chapters[shows = Math.floor(at)]
   $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text; $('pause').textContent = 'Play'
   modes(which(at)); photo(c)
   tale(at, 20, false)
 }
-$('line').onpointerdown = e => { dragging = true; $('line').setPointerCapture(e.pointerId); drag(e) }
+function drop() {
+  if (dragging && went && story) chapter(Math.floor(dropped), dropped % 1)
+  dragging = false
+}
+$('line').onpointerdown = e => { dragging = true; went = playing || $('pause').textContent === 'Again'; $('line').setPointerCapture(e.pointerId); drag(e) }
 $('line').onpointermove = e => { if (dragging) drag(e) }
-$('line').onpointerup = $('line').onpointercancel = () => { dragging = false }
+$('line').onpointerup = $('line').onpointercancel = drop
 $('line').onkeydown = e => { if (e.key === 'ArrowRight') $('on').click(); if (e.key === 'ArrowLeft') $('back').click() }
 for (const b of $('modes').children) b.onclick = () => {
   if (b.dataset.to === 'missions') { choose(); return }
