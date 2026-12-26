@@ -44,10 +44,12 @@ public class Space {
     private static final int TRAIL = 2048;
     private static final double FOCAL = 1.35 * HEIGHT;
     private static final double SUN_RADIUS = 695_700 / Orbit.AU;
-    private static final double TDB = 69.2 / 86400; // the clock of the planets is this much ahead of ours
+    static final double TDB = 69.2 / 86400; // the clock of the planets is this much ahead of ours
     private static final double UNIX = 2440587.5;
-    static final List<String> GPU_STEPS = List.of("paint", "ground", "craft", "stars", "rocks", "lines", "dots", "trail", "gas", "mix", "shrink", "across", "down", "develop", "fly", "mark");
+    static final List<String> GPU_STEPS = List.of("paint", "ground", "craft", "stars", "rocks", "lines", "dots", "trail", "gas", "mix", "shrink", "across", "down", "develop", "fly", "mark", "bang", "flash", "figures", "air");
     private static final Logger LOG = Logger.getLogger("Space");
+    private static final double MOST = 900.0 * HEIGHT; // the longest telescope
+    private static final List<String> SHOWN = List.of("sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune");
     /** Wider at the equator than from pole to pole: radius there in km, and by which part flatter. */
     private static final Map<String, double[]> WIDER = Map.of("saturn", new double[] {60268, 0.09796}, "jupiter", new double[] {71492, 0.06487}, "uranus", new double[] {25559, 0.02293}, "neptune", new double[] {24764, 0.01708}, "earth", new double[] {6378.1, 0.00335}, "mars", new double[] {3396.2, 0.00589});
     private static final Map<String, float[]> AIR = Map.of("earth", new float[] {.35f, .62f, 1.25f, 1f}, "venus", new float[] {1.1f, .85f, .5f, .8f}, "mars", new float[] {.75f, .5f, .38f, .35f}, "titan", new float[] {1f, .62f, .25f, .8f}, "pluto", new float[] {.35f, .5f, .9f, .25f},
@@ -64,7 +66,15 @@ public class Space {
     }
 
     /** @param day such as 2026-12-26 14:05, @param pace days in a second @param away km from the camera to the ground of the target */
-    record State(double jd, String day, double pace, String target, boolean flying, double away, double sun, List<Label> labels, Now life, Trip trip, Hop hop) {
+    record State(double jd, String day, double pace, String target, boolean flying, double away, double sun, List<Label> labels, Now life, Trip trip, Hop hop, Above above) {
+    }
+
+    /** The sky above a town. @param clock the time there @param sun its height above the horizon in degrees @param gaze what the telescope follows, or null @param closer how much larger than with bare eyes @param up planets and the Moon, if they stand above the horizon @param hidden how much of the Sun the Moon covers, from 0 to 1 */
+    record Above(String town, String clock, double sun, String gaze, double closer, List<Up> up, double hidden) {
+    }
+
+    /** @param high in degrees @param wind such as southwest */
+    record Up(String id, String name, double high, String wind) {
     }
 
     /** Where the story of the Sun is. @param u how much of the chapter is over @param mass,light,radius the Sun of today is 1 @param heat in K @param step in the table of the star, which is number 1 or 20 */
@@ -110,6 +120,8 @@ public class Space {
     private final FloatArray spots = Futures.spots();
     private final FloatArray futures = new FloatArray(Futures.COUNT * Futures.FUTURE);
     private final IntArray ends = new IntArray(Futures.ENDS);
+    private final FloatArray air = new FloatArray(Sky.AIR);
+    private final FloatArray bang = new FloatArray(Bang.NOW);
     private final IntArray picture = new IntArray(WIDTH * HEIGHT);
 
     private Store store;
@@ -118,6 +130,18 @@ public class Space {
     private Maps maps;
     private volatile Rocks rocks;
     private FloatArray stars;
+    private FloatArray points; // of the Big Bang
+    private Sky sky;
+    private FloatArray figures;
+    private volatile Sky.Town town; // where somebody stands and looks up, or null
+    private double[][] ground; // east, north and up there
+    private double az, alt; // where it looks, from the north over the east, and up
+    private double focal = FOCAL; // of the camera, in pixels
+    private double aim; // the focal length that it should have
+    private World gaze; // what the telescope follows, or null
+    private double offAz, offAlt; // how far it still has to turn to there
+    private boolean daylight; // false to see the stars also by day
+    private double hidden; // how much of the Sun the Moon covers
     private FloatArray paths = new FloatArray(Lens.ROCK);
     private LongArray phase = new LongArray(1);
     private LongArray rate = new LongArray(1);
@@ -154,6 +178,7 @@ public class Space {
     private volatile int solving;
     private volatile Meter meter = Meter.NONE;
     private double seconds;
+    private double real; // seconds since the picture before
     private long before;
     private volatile boolean ready;
     private volatile String doing = "Starting";
@@ -187,6 +212,9 @@ public class Space {
     private void load() throws Exception {
         worlds = new Worlds(Small.known());
         stars = stars();
+        points = Bang.points();
+        sky = new Sky();
+        figures = sky.lines();
         maps = new Maps(store, this::tell);
         life = new Life();
         flights = Flight.all();
@@ -296,6 +324,10 @@ public class Space {
         return maps;
     }
 
+    Sky sky() {
+        return sky;
+    }
+
     Landing landing(String mission) {
         return landings.get(mission);
     }
@@ -395,6 +427,127 @@ public class Space {
         });
     }
 
+    /** Stands on the ground and looks up. @param when Julian day @param look the id of a world to look at first, or null @param daylight false for a sky without the light of day */
+    void stand(String town, String country, double when, String look, boolean daylight) throws Exception {
+        on(() -> {
+            var to = sky.towns.stream().filter(t -> t.name().equals(town) && t.country().equals(country)).findFirst().orElse(null);
+            if (to == null) {
+                return null;
+            }
+            leave();
+            this.town = to;
+            this.daylight = daylight;
+            target = left = worlds.get("earth");
+            leftBy = new double[3];
+            flown = 1;
+            jd = Math.clamp(when, Planets.FIRST, Planets.LAST);
+            pace = 1.0 / 86400;
+            gaze = null;
+            aim = focal = 0.62 * HEIGHT;
+            ground = Sky.ground(to.lat(), to.lon(), jd - TDB);
+            var first = look == null ? null : worlds.get(look);
+            var at = first == null ? new Sky.Place(28, to.lat() < 0 ? 0 : 180) : Sky.place(minus(at(first), eye()), ground);
+            az = Math.toRadians(at.where());
+            alt = Math.toRadians(at.high() > 48 ? Math.min(80, at.high() - 8) : Math.clamp(at.high(), 20, 31)); // with the ground in the picture, if it is not too high
+            return null;
+        });
+    }
+
+    void daylight(boolean on) throws Exception {
+        on(() -> daylight = on);
+    }
+
+    /** Points the telescope at a world, or puts it away. */
+    void gaze(String id) throws Exception {
+        on(() -> {
+            var to = worlds.get(id);
+            if (town == null) {
+                return null;
+            }
+            gaze = to;
+            if (to == null) {
+                aim = 0.62 * HEIGHT;
+                return null;
+            }
+            var at = Sky.place(minus(at(to), eye()), ground);
+            offAz = Math.IEEEremainder(az - Math.toRadians(at.where()), 2 * Math.PI);
+            offAlt = alt - Math.toRadians(at.high());
+            double wide = radius(to) * (id.equals("saturn") ? 2.4 : id.equals("jupiter") ? 3.2 : 1) / Orbit.AU / Orbit.length(minus(at(to), eye()));
+            aim = Math.min(0.30 * HEIGHT / wide, MOST);
+            return null;
+        });
+    }
+
+    /** Turns the head, or the telescope. */
+    private void look(double passed, double soft) {
+        ground = Sky.ground(town.lat(), town.lon(), jd - TDB);
+        if (Math.abs(push) > 1e-3) {
+            aim = Math.clamp(aim * Math.exp(push * soft), 0.5 * HEIGHT, MOST);
+        }
+        focal *= Math.pow(aim / focal, 1 - Math.exp(-passed * 2.2));
+        if (Math.abs(turnX) + Math.abs(turnY) > 0.02) {
+            gaze = null;
+        }
+        if (gaze != null) {
+            var at = Sky.place(minus(at(gaze), eye()), ground);
+            double less = Math.exp(-passed * 3.2);
+            offAz *= less;
+            offAlt *= less;
+            az = Math.toRadians(at.where()) + offAz;
+            alt = Math.toRadians(at.high()) + offAlt;
+        } else {
+            double each = HEIGHT / focal * soft;
+            az -= turnX * each / Math.max(0.2, Math.cos(alt));
+            alt += turnY * each;
+        }
+        alt = Math.clamp(alt, -0.25, 1.55);
+    }
+
+    /** What the air does with the light of the Sun and of the Moon. */
+    private void air(double[] eye) {
+        double[] sun = Orbit.unit(minus(new double[3], eye));
+        double[] moon = minus(at(worlds.get("moon")), eye);
+        double high = Math.toDegrees(Math.asin(dot(sun, ground[2])));
+        double wideSun = SUN_RADIUS / Orbit.length(eye), wideMoon = 1737.4 / Orbit.AU / Orbit.length(moon);
+        double apart = Math.acos(Math.clamp(dot(sun, Orbit.unit(moon)), -1, 1));
+        hidden = Math.clamp((wideSun + wideMoon - apart) / (2 * wideSun), 0, 1);
+        double open = Math.max(0.0015, Math.pow(1 - hidden, 0.8));
+        double day = daylight ? Life.ease(-9, 7, high) * open : 0;
+        double dusk = !daylight ? 0 : Life.ease(-17, -5, high) * (1 - Life.ease(-2, 9, high)) * 0.8 + 0.10 * Life.ease(0.985, 1, hidden) * Life.ease(-2, 6, high);
+        double dark = daylight ? 1 - Life.ease(-15, -4, high) * Math.min(1, open * 3) : 1;
+        air.set(0, 1f);
+        for (int k = 0; k < 3; k++) {
+            air.set(1 + k, (float) ground[2][k]);
+            air.set(4 + k, (float) sun[k]);
+            air.set(11 + k, (float) ground[0][k]);
+        }
+        air.set(7, (float) day);
+        air.set(8, (float) dusk);
+        air.set(9, (float) (Sky.lit(moon, minus(new double[3], eye)) * Life.ease(-1, 12, Math.toDegrees(Math.asin(dot(Orbit.unit(moon), ground[2])))) * dark));
+        view.set(17, (float) (0.20 * dark));
+        view.set(31, (float) (hidden > 0.9 ? 0.16 + 0.84 * (1 - hidden) * 10 : 1)); // the Moon in front of it
+        double near = Math.clamp(focal / HEIGHT, 0.6, 4);
+        view.set(38, (float) (1.7 * near * dark));
+        air.set(10, (float) (dark * 0.20 * Math.clamp(1.6 - focal / HEIGHT / 3, 0, 1)));
+    }
+
+    private Above above(double[] eye) {
+        if (town == null) {
+            return null;
+        }
+        var up = new ArrayList<Up>();
+        for (String id : SHOWN) {
+            var world = worlds.get(id);
+            var at = Sky.place(minus(at(world), eye), ground);
+            if (at.high() > 0) {
+                up.add(new Up(id, world.name(), at.high(), at.wind()));
+            }
+        }
+        var time = java.time.Instant.ofEpochMilli(Math.round((jd - TDB - UNIX) * 86_400_000)).atZone(java.time.ZoneId.of(town.zone()));
+        String clock = time.getYear() < 1 ? day(jd) : time.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH));
+        return new Above(town.name(), clock, Sky.place(minus(new double[3], eye), ground).high(), gaze == null ? null : gaze.id(), focal / (0.62 * HEIGHT), up, hidden);
+    }
+
     /** Shows a moment of the Sun's life. @param at the chapter, and how much of it is over @param seconds that the chapter takes */
     void tell(double at, double seconds, boolean play) throws Exception {
         on(() -> {
@@ -402,11 +555,13 @@ public class Space {
             if (!telling || to != chapter) {
                 closer = 1;
             }
+            leaveGround();
             trip = null;
             pilot = null;
             chapter = to;
             part = Math.clamp(at - to, 0, 0.9999);
             lasts = Math.clamp(seconds, 4, 120);
+            before = System.nanoTime();
             playing = play;
             if (!telling) {
                 telling = true;
@@ -431,6 +586,7 @@ public class Space {
                 swingX = swingY = 0;
                 wide = 0;
             }
+            leaveGround();
             telling = false;
             scene = null;
             pilot = null;
@@ -438,6 +594,7 @@ public class Space {
             chapter = to;
             part = Math.clamp(at - to, 0, 0.9999);
             lasts = Math.clamp(seconds, 4, 600);
+            before = System.nanoTime();
             playing = play;
             pace = 0;
             return null;
@@ -447,7 +604,7 @@ public class Space {
     /** Back to the solar system of tonight. */
     void tonight() throws Exception {
         on(() -> {
-            if (telling || trip != null) {
+            if (telling || trip != null || town != null) {
                 leave();
                 var from = target;
                 target = worlds.get("mars"); // so that it flies, also from the Sun to the Sun
@@ -459,7 +616,23 @@ public class Space {
         });
     }
 
+    private void leaveGround() {
+        if (town != null) {
+            leave();
+        }
+    }
+
     private void leave() {
+        if (town != null) {
+            town = null;
+            gaze = null;
+            focal = FOCAL;
+            air.set(0, 0f);
+            jd = now();
+            pace = 1.0 / 86400;
+            far = 4.2 * radius(target) / Orbit.AU;
+            flown = 1;
+        }
         if (telling || trip != null) {
             telling = false;
             trip = null;
@@ -548,12 +721,13 @@ public class Space {
         }
         return on(() -> {
             long now = System.nanoTime();
-            double passed = before == 0 ? 0.016 : Math.min(0.1, (now - before) / 1e9);
+            real = before == 0 ? 0.016 : (now - before) / 1e9;
             before = now;
+            double passed = Math.min(pilot == null ? 0.5 : 0.1, real);
             var labels = draw(look, passed);
             var eye = eye();
             double[] to = at(target);
-            return new Frame(picture.getSegment().toArray(ValueLayout.JAVA_BYTE), new State(jd, day(jd), pace, target.id(), flown < 1, Math.max(0, Orbit.length(minus(eye, to)) * Orbit.AU - radius(target)), Orbit.length(to), labels, story(), trip(), hop()));
+            return new Frame(picture.getSegment().toArray(ValueLayout.JAVA_BYTE), new State(jd, day(jd), pace, target.id(), flown < 1, Math.max(0, Orbit.length(minus(eye, to)) * Orbit.AU - radius(target)), Orbit.length(to), labels, story(), trip(), hop(), above(eye)));
         });
     }
 
@@ -630,7 +804,7 @@ public class Space {
             return;
         }
         if (playing) {
-            part = Math.min(0.9999, part + passed / lasts);
+            part = Math.min(0.9999, part + real / lasts); // stays with the voice, also when pictures are slow
         }
         var now = trip.chapters().get(chapter);
         var ship = ships.get(trip.id());
@@ -966,7 +1140,7 @@ public class Space {
     /** Moves the story on, and puts the camera where it belongs. */
     private void play(double passed) {
         if (playing) {
-            part = Math.min(0.9999, part + passed / lasts);
+            part = Math.min(0.9999, part + real / lasts); // stays with the voice, also when pictures are slow
         }
         scene = life.scene(chapter, part);
         var to = worlds.get(scene.target());
@@ -1036,6 +1210,11 @@ public class Space {
 
     /** Leaves slowly, crosses the empty space fast, and arrives slowly. */
     private double[] eye() {
+        if (town != null) {
+            double[] from = at(worlds.get("earth"));
+            double high = Sky.GROUND / Orbit.AU;
+            return new double[] {from[0] + ground[2][0] * high, from[1] + ground[2][1] * high, from[2] + ground[2][2] * high};
+        }
         double[] end = plus(at(target), offset());
         if (flown >= 1) {
             return end;
@@ -1053,6 +1232,9 @@ public class Space {
     }
 
     private double[] ahead(double[] eye) {
+        if (town != null) {
+            return Sky.direction(az, alt, ground);
+        }
         double[] to = Orbit.unit(minus(at(target), eye));
         if (flown >= 0.45) {
             return to;
@@ -1080,9 +1262,13 @@ public class Space {
         turnY += look.dy();
         push += look.zoom();
         double soft = 1 - Math.exp(-passed * 14);
-        yaw -= turnX * soft * 2.6;
-        pitch = Math.clamp(pitch + turnY * soft * 2.6, -1.55, 1.55);
-        if (trip != null) {
+        if (town == null) {
+            yaw -= turnX * soft * 2.6;
+            pitch = Math.clamp(pitch + turnY * soft * 2.6, -1.55, 1.55);
+        }
+        if (town != null) {
+            look(passed, soft);
+        } else if (trip != null) {
             swingX -= turnX * soft * 2.6;
             swingY = Math.clamp(swingY + turnY * soft * 2.6, -2.5, 2.5);
             closer *= Math.exp(-push * soft);
@@ -1106,6 +1292,7 @@ public class Space {
                 over[k] = over[k] * (1 - flown) + up[k] * flown;
             }
         }
+        over = town != null ? ground[2] : over;
         double[] right = Orbit.unit(Orbit.cross(ahead, over));
         double[] up = Orbit.cross(right, ahead);
         for (int k = 0; k < 3; k++) {
@@ -1115,23 +1302,36 @@ public class Space {
             view.set(12 + k, (float) (-eye[k] * Orbit.AU));
             view.set(20 + k, (float) eye[k]);
         }
-        view.set(9, (float) FOCAL);
+        view.set(9, (float) focal);
         view.set(10, WIDTH / 2f);
         view.set(11, HEIGHT / 2f);
         view.set(15, (float) (695_700 * (scene == null ? 1 : scene.star().radius())));
         star();
         view.set(16, (float) (seconds % 10_000));
-        view.set(17, near() != null && flown > 0.9 ? 0.05f : 0.16f); // sunlit ground is bright
+        double shows = scene == null || !telling ? 1 : life.sky(chapter, part);
+        view.set(17, (float) (shows * (near() != null && flown > 0.9 ? 0.05 : 0.16))); // sunlit ground is bright
+        view.set(38, (float) shows);
+        view.set(39, town == null ? 0f : 1f);
+        if (town != null) {
+            air(eye);
+            if (!look.lines()) {
+                air.set(10, 0f);
+            }
+        }
+        bang.set(0, 0f);
+        if (telling && chapter < Life.SUN) {
+            Bang.moment(bang, chapter == 0, part, closer);
+        }
         double wide = Orbit.length(minus(eye, at(target)));
         double open = Math.clamp((Math.log10(wide) + 2.3) / 1.6, 0, 1);
-        view.set(18, look.rocks() && rocks != null ? (float) (0.042 * open * Math.min(1, Math.pow(9 / Math.max(wide, 0.01), 1.1)) * (scene == null ? 1 : scene.rocks())) : 0f);
+        view.set(18, look.rocks() && rocks != null && town == null ? (float) (0.042 * open * Math.min(1, Math.pow(9 / Math.max(wide, 0.01), 1.1)) * (scene == null ? 1 : scene.rocks())) : 0f);
         solving = view.get(18) > 0 ? count() : 0;
         moment.set(0, Rocks.ticks(jd));
 
         var seen = place(eye, right, up, ahead);
         discs(seen);
         dots(seen);
-        view.set(23, look.lines() && near() == null ? lines(seen, eye) : 0);
+        view.set(23, look.lines() && near() == null && town == null ? lines(seen, eye) : 0);
         craft(seen);
         ground(eye);
         view.set(37, trail(eye));
@@ -1261,7 +1461,7 @@ public class Space {
             if (world.moon()) { // planets come first in the list
                 var from = places.get(world.parent().id());
                 double close = Orbit.length(minus(from, eye));
-                if (close > (world.known() ? 400 : 14) * world.orbit().a() && world != target && world != left) {
+                if (town != null ? !world.id().equals("moon") && (world.radius() < 150 || world.orbit().a() * focal / close < 14) : close > (world.known() ? 400 : 14) * world.orbit().a() && world != target && world != left) {
                     continue; // one point with its planet
                 }
                 here = plus(from, world.id().equals("moon") ? Planets.moon(jd) : world.orbit().path(jd).here());
@@ -1269,11 +1469,14 @@ public class Space {
                 here = at(world);
             }
             places.put(world.id(), here);
+            if (town != null && (world.id().equals("earth") || !world.moon() && world.parent() != null && world.planet() < 0)) {
+                continue;
+            }
             double[] at = {(here[0] - eye[0]) * Orbit.AU, (here[1] - eye[1]) * Orbit.AU, (here[2] - eye[2]) * Orbit.AU};
             double depth = dot(at, ahead);
-            double scale = FOCAL / Math.max(depth, 1e-6);
+            double scale = focal / Math.max(depth, 1e-6);
             double away = Orbit.length(at);
-            all.add(new Seen(world, here, at, depth, WIDTH / 2.0 + dot(at, right) * scale, HEIGHT / 2.0 - dot(at, up) * scale, radiusNow(world) * FOCAL / away, away));
+            all.add(new Seen(world, here, at, depth, WIDTH / 2.0 + dot(at, right) * scale, HEIGHT / 2.0 - dot(at, up) * scale, radiusNow(world) * focal / away, away));
         }
         return all;
     }
@@ -1314,7 +1517,7 @@ public class Space {
             for (int i = 0; i < 4; i++) {
                 discs.set(at + 17 + i, air[i]);
             }
-            discs.set(at + 21, (float) (s.away / FOCAL));
+            discs.set(at + 21, (float) (s.away / focal));
             double far = Math.max(1e-9, Orbit.length(s.sun));
             double[] sun = {-s.sun[0] / far, -s.sun[1] / far, -s.sun[2] / far};
             for (int j = 0; j < 3; j++) {
@@ -1418,15 +1621,23 @@ public class Space {
         int k = 0;
         for (var s : seen) {
             var world = s.world;
-            if (k == DOTS || s.ahead <= 0 || disc(s) || ship(s) && s.r > 1.2 || s.x < 0 || s.y < 0 || s.x > WIDTH || s.y > HEIGHT) {
+            boolean moon = town != null && world.id().equals("moon") && s.r < 14; // too small to see its shape
+            if (k == DOTS || s.ahead <= 0 || disc(s) && !moon || ship(s) && s.r > 1.2 || s.x < 0 || s.y < 0 || s.x > WIDTH || s.y > HEIGHT) {
                 continue;
             }
             double bright = world.parent() == null ? 4 * (scene == null ? 1 : Math.min(1, scene.shines())) : world.moon() ? world.known() ? 0.75 : 0.22 : world.planet() >= 0 ? 1.5 : ship(s) ? 2.2 : 0.8;
+            if (town != null && world.planet() >= 0) {
+                bright = 3.5 * Math.pow(10, -0.4 * 0.45 * Sky.bright(world.planet(), s.sun, eye())) * (daylight ? 1 - 0.97 * Math.min(1, 1.4 * air.get(7)) : 1);
+            } else if (moon) {
+                bright = (0.5 + 5 * Sky.lit(s.at, minus(new double[3], eye()))) * (1 - s.r / 14) * (1 - 0.8 * Math.min(1, air.get(7)));
+            } else if (town != null && world.moon() && !world.id().equals("moon")) {
+                bright = Math.min(0.5, 0.25 * focal / HEIGHT / 30);
+            }
             bright *= scene == null || world.parent() == null ? 1 : scene.worlds() * Math.min(1, lamp()[0]);
             float[] ink = INK.getOrDefault(world.id(), new float[] {1f, .95f, .88f});
             int at = Lens.DOT * k++;
             for (int i = 0; i < 3; i++) {
-                dots.set(at + i, (float) s.at[i]);
+                dots.set(at + i, (float) (s.at[i] * (moon ? 0.9 : 1)));
                 dots.set(at + 3 + i, 0.4f + 0.6f * ink[i]);
             }
             dots.set(at + 6, (float) bright);
@@ -1479,6 +1690,9 @@ public class Space {
     /** Names, the important ones first, and none on top of another. */
     private List<Label> labels(List<Seen> seen) {
         var labels = new ArrayList<Label>();
+        if (town != null) {
+            return above(seen);
+        }
         boolean open = far(eye()) > 0.3;
         var order = seen.stream().filter(s -> s.world.known() && (open || s.world.moon() || s.world.planet() >= 0 || s.world.parent() == null) || s.world == target || ship(s)).filter(s -> s.ahead > 0 && s.x > 4 && s.y > 4 && s.x < WIDTH - 4 && s.y < HEIGHT - 4)
                 .sorted(Comparator.comparingInt((Seen s) -> s.world == target || ship(s) ? 0 : s.world.parent() == null ? 1 : s.world.planet() >= 0 ? 2 : s.world.moon() ? 4 : 3).thenComparingDouble(s -> -s.r)).filter(s -> scene == null || s.world.parent() == null || scene.worlds() > 0.5 && open() > 0.3).filter(s -> scene == null || s.world.parent() != null || scene.shines() > 0.5).toList();
@@ -1499,6 +1713,57 @@ public class Space {
             }
         }
         return labels;
+    }
+
+    /** Names in the sky above a town. */
+    private List<Label> above(List<Seen> seen) {
+        var labels = new ArrayList<Label>();
+        double deep = air.get(7); // no stars in the blue
+        for (var s : seen) {
+            boolean moon = s.world.moon() && !s.world.id().equals("moon");
+            if (dot(s.at, ground[2]) > 0.02 * s.away && s.ahead > 0 && (moon || s.world.planet() < 6 || focal > 6 * HEIGHT) && (s.world.parent() == null || moon || s.world.id().equals("moon") || deep < 0.25 || s.world == gaze)) {
+                double beside = Math.min(s.r, 400) * 0.72 + 9;
+                put(labels, new Label(s.world.id(), s.world.name(), (int) (s.x + beside), (int) (s.y - beside), (int) s.x, (int) s.y, (int) s.r, moon));
+            }
+        }
+        String[] winds = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        for (int i = 0; i < 8; i++) {
+            mark(labels, "c-" + winds[i], winds[i], Sky.direction(i * Math.PI / 4, -0.03, ground), 0);
+        }
+        if (view.get(38) < 0.4) {
+            return labels;
+        }
+        for (var star : sky.stars) {
+            if (star.bright() < 1.3 || star.name().equals("Polaris") || focal > 2.2 * HEIGHT) {
+                mark(labels, "s-" + star.name(), star.name(), star.to(), 9);
+            }
+        }
+        if (air.get(10) > 0) {
+            for (var f : sky.figures) {
+                mark(labels, "f-" + f.name(), f.name(), f.middle(), 0);
+            }
+        }
+        return labels;
+    }
+
+    private void mark(List<Label> labels, String id, String name, double[] to, double beside) {
+        double ahead = 0, right = 0, up = 0;
+        for (int k = 0; k < 3; k++) {
+            right += to[k] * view.get(k);
+            up += to[k] * view.get(3 + k);
+            ahead += to[k] * view.get(6 + k);
+        }
+        if (ahead > 0.05 && (id.startsWith("c-") || dot(to, ground[2]) > 0.03)) {
+            double x = WIDTH / 2.0 + right * focal / ahead, y = HEIGHT / 2.0 - up * focal / ahead;
+            put(labels, new Label(id, name, (int) (x + beside), (int) (y - beside), (int) x, (int) y, 0, false));
+        }
+    }
+
+    private static void put(List<Label> labels, Label l) {
+        boolean inside = l.x > 4 && l.y > 4 && l.x < WIDTH - 40 && l.y < HEIGHT - 4;
+        if (inside && labels.stream().allMatch(o -> Math.abs(o.y - l.y) > 19 || l.x + 9 * l.name.length() + 8 < o.x || l.x > o.x + 9 * o.name.length() + 8)) {
+            labels.add(l);
+        }
     }
 
     // ---- the GPU
@@ -1529,8 +1794,8 @@ public class Space {
         var ctx = new KernelContext();
         String name = "sky" + plans++;
         var graph = new TaskGraph(name)
-                .transferToDevice(DataTransferMode.FIRST_EXECUTION, maps.points, stars, paths, phase, rate, light, depth, small, blurred, gas, crafts.nodes, crafts.triangles, sites.heights, sites.light, spots, futures)
-                .transferToDevice(DataTransferMode.EVERY_EXECUTION, view, discs, about, lines, dots, moment, craft, place, trail, now, ends)
+                .transferToDevice(DataTransferMode.FIRST_EXECUTION, maps.points, stars, points, figures, paths, phase, rate, light, depth, small, blurred, gas, crafts.nodes, crafts.triangles, sites.heights, sites.light, spots, futures)
+                .transferToDevice(DataTransferMode.EVERY_EXECUTION, view, discs, about, lines, dots, moment, craft, place, trail, now, ends, bang, air)
                 .task("paint", Lens::paint, ctx, maps.points, discs, about, view, light, depth, WIDTH, HEIGHT, Maps.WIDE, Maps.HIGH)
                 .task("ground", Lens::ground, ctx, sites.heights, sites.light, place, crafts.nodes, crafts.triangles, view, depth, light, WIDTH, HEIGHT)
                 .task("craft", Lens::craft, ctx, crafts.nodes, crafts.triangles, craft, view, depth, light, WIDTH, HEIGHT)
@@ -1543,6 +1808,10 @@ public class Space {
                 .task("mark", Futures::mark, ctx, futures, now, place, view, depth, light, Futures.COUNT, WIDTH, HEIGHT)
                 .task("gas", Lens::gas, ctx, view, depth, gas, WIDTH, WIDTH / 2, HEIGHT / 2)
                 .task("mix", Lens::mix, ctx, view, gas, light, WIDTH, HEIGHT)
+                .task("bang", Bang::points, ctx, points, bang, view, light, Bang.COUNT, WIDTH, HEIGHT)
+                .task("flash", Bang::light, ctx, bang, light, WIDTH, HEIGHT)
+                .task("figures", Sky::figures, ctx, figures, air, view, depth, light, figures.getSize() / Sky.LINE, WIDTH, HEIGHT)
+                .task("air", Sky::air, ctx, air, view, light, WIDTH, HEIGHT)
                 .task("shrink", Lens::shrink, ctx, light, small, WIDTH, sw, sh)
                 .task("across", Lens::glow, ctx, small, blurred, 0, sw, sh)
                 .task("down", Lens::glow, ctx, blurred, small, 1, sw, sh)
@@ -1561,6 +1830,10 @@ public class Space {
         grids.addWorkerGrid(name + ".mark", threads(Futures.COUNT));
         grids.addWorkerGrid(name + ".gas", threads(pixels / 4));
         grids.addWorkerGrid(name + ".mix", threads(pixels));
+        grids.addWorkerGrid(name + ".bang", threads(Bang.COUNT));
+        grids.addWorkerGrid(name + ".flash", threads(pixels));
+        grids.addWorkerGrid(name + ".figures", threads(figures.getSize() / Sky.LINE * Sky.STEPS));
+        grids.addWorkerGrid(name + ".air", threads(pixels));
         for (String step : List.of("shrink", "across", "down")) {
             grids.addWorkerGrid(name + "." + step, threads(3 * sw * sh));
         }

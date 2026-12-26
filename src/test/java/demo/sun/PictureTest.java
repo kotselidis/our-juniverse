@@ -38,6 +38,16 @@ class PictureTest {
                 for (long end = System.nanoTime() + (long) (Double.parseDouble(p[0].substring(4)) * 1e9); System.nanoTime() < end;) {
                     space.frame(look);
                 }
+            } else if (p[0].startsWith("sky:")) { // sky:Athens:2026-12-26T21.00:saturn is a telescope over Athens; :day with the light of day
+                String[] t = p[0].split(":");
+                var town = space.sky().towns.stream().filter(w -> w.name().equals(t[1])).findFirst().orElseThrow();
+                var told = space.sky().tell(space.worlds(), town, java.time.LocalDateTime.parse(t[2].replace('.', ':')), java.time.LocalDateTime.now());
+                System.out.println(told);
+                space.stand(town.name(), town.country(), told.jd(), told.look(), t.length > 3 && t[3].equals("day"));
+                space.frame(look);
+                if (t.length > 3 && !t[3].equals("day")) {
+                    space.gaze(t[3]);
+                }
             } else if (p[0].startsWith("trip:")) { // trip:cassini:1.5
                 String[] t = p[0].split(":");
                 space.travel(t[1], Math.floor(Double.parseDouble(t[2])), 30, false);
@@ -66,7 +76,7 @@ class PictureTest {
             frame.state().labels().forEach(l -> pen.drawString(l.name(), l.x(), l.y()));
             ImageIO.write(picture, "png", new File("target/pictures/" + p[0].replace(':', '-') + ".png"));
             System.out.printf("%s: %.1f ms, %s, %,.0f km away%n", place, each, frame.state().day(), frame.state().away());
-            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + frame.state().hop() + " " + space.meter());
+            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + frame.state().hop() + " " + frame.state().above() + " " + space.meter());
         }
     }
 }

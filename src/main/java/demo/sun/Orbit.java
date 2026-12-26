@@ -65,7 +65,8 @@ record Orbit(double a, double e, double i, double node, double peri, double m0, 
         return turn(new double[] {Math.cos(d) * Math.cos(r), Math.cos(d) * Math.sin(r), Math.sin(d)});
     }
 
-    private static double[] turn(double[] v) {
+    /** From the equator to the ecliptic. */
+    static double[] turn(double[] v) {
         return new double[] {v[0], v[1] * Math.cos(TILT) + v[2] * Math.sin(TILT), -v[1] * Math.sin(TILT) + v[2] * Math.cos(TILT)};
     }
 

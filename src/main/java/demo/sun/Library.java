@@ -217,6 +217,48 @@ public class Library {
     }
 
     @GET
+    @Path("/towns")
+    public List<Sky.Town> towns() {
+        worlds();
+        return space.sky().towns;
+    }
+
+    /** @param date such as 1985-03-14 @param time such as 21:30, both as clocks in that town showed them, or empty for now */
+    record Night(String town, String country, String date, String time) {
+    }
+
+    /** @param voice where the text can be heard, sentence by sentence */
+    record Told(Sky.Told sky, String clock, List<String> voice) {
+    }
+
+    private List<String> spoken = List.of(); // about the last sky
+
+    /** What stood above a town. The question comes as JSON and not in the address, so that nobody's birthday is written down in a log. */
+    @POST
+    @Path("/sky")
+    @Consumes("application/json")
+    public Told sky(Night night) {
+        worlds();
+        var town = space.sky().towns.stream().filter(t -> t.name().equals(night.town) && t.country().equals(night.country)).findFirst().orElseThrow(NotFoundException::new);
+        var now = java.time.LocalDateTime.now(java.time.ZoneId.of(town.zone()));
+        java.time.LocalDateTime time;
+        try {
+            time = night.date == null || night.date.isEmpty() ? now : java.time.LocalDate.parse(night.date).atTime(night.time == null || night.time.isEmpty() ? java.time.LocalTime.of(22, 0) : java.time.LocalTime.parse(night.time));
+        } catch (java.time.DateTimeException e) {
+            throw new jakarta.ws.rs.BadRequestException();
+        }
+        if (time.getYear() < 1000 || time.getYear() > 2999) {
+            throw new jakarta.ws.rs.BadRequestException();
+        }
+        var told = space.sky().tell(space.worlds(), town, time, now);
+        synchronized (this) {
+            spoken.forEach(voice::forget);
+            spoken = java.util.Arrays.stream(told.text().split("(?<=[.!?]) ")).map(voice::prepare).toList();
+            return new Told(told, time.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")), spoken);
+        }
+    }
+
+    @GET
     @Path("/tech")
     public Engine.Tech tech() throws Exception {
         worlds();

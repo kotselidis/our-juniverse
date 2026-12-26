@@ -136,7 +136,17 @@ public class Voice {
         synchronized (said) {
             sound = said.get(id);
         }
-        return sound == null ? null : sound.get();
+        return sound == null || sound.isCancelled() ? null : sound.get();
+    }
+
+    /** Nobody wants to hear this any more. */
+    void forget(String id) {
+        synchronized (said) {
+            var sound = said.get(id);
+            if (sound != null) {
+                sound.cancel(false);
+            }
+        }
     }
 
     private Path speak(String id, Speech said, Path to) throws Exception {

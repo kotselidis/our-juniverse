@@ -75,7 +75,7 @@ final class Facts {
             }
         }
         for (var c : life) {
-            add("sun", "Life of the Sun", c.title() + " (" + c.when() + "): " + c.text());
+            add("sun", c.id().equals("bang") || c.id().equals("first") ? "Life of the universe" : "Life of the Sun", c.title() + " (" + c.when() + "): " + c.text());
         }
     }
 

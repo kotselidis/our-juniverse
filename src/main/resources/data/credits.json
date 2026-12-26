@@ -25,6 +25,14 @@
    "The cloud, the disk, the nebula, the supernova and the molten Earth are likenesses, made of noise and not of a simulation. The continents of today are only there so that you recognize the Earth. The last cooling of the white dwarf follows Mestel's law, and its very end is a guess. The heavy star and its supernova stand where our Sun is, but that never happens."
   ],
   [
+   "The Big Bang",
+   "A likeness of two million points, and not a simulation. The times and the order of what happens are those that science knows. Nobody could have watched it from outside, because it happened everywhere."
+  ],
+  [
+   "My sky",
+   "Stars, planets, the Sun and the Moon stand where they did: nine places between 1931 and 2027 are within 0.06 degrees of JPL Horizons. The bending of light by the air is left out, and so is the weather. The hills are invented. The lines of the constellations are drawn by us, and other books draw them differently."
+  ],
+  [
    "Space missions",
    "The paths are those that JPL publishes, thinned out. Close to a planet they are drawn as seen from that planet, so heights and times are right. The planets, the stars and the light are where they were then, but moons may be off by some degrees. The craft have their real size. Their antenna looks to the Earth, and Parker's shield to the Sun; everything else about how they were turned is a guess. Some light from the camera helps where you would only see a shadow. The comet is drawn as a ball, but it looks like a duck."
   ],
@@ -89,7 +97,7 @@
   {
    "name": "The Hipparcos Catalogue, new reduction",
    "by": "ESA, F. van Leeuwen, from the Gaia Archive",
-   "for": "37,619 stars, with their colors",
+   "for": "37,619 stars, with their colors, and how far away the bright ones are",
    "url": "https://www.cosmos.esa.int/web/hipparcos"
   },
   {
@@ -157,6 +165,12 @@
    "by": "David R. Williams, NASA Goddard Space Flight Center",
    "for": "Temperatures, air and other facts for the narrator's answers",
    "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/"
+  },
+  {
+   "name": "Time Zone Database",
+   "by": "IANA and its volunteers, public domain",
+   "for": "Most of the towns of My sky, and what their clocks showed",
+   "url": "https://www.iana.org/time-zones"
   }
  ],
  "missions": [

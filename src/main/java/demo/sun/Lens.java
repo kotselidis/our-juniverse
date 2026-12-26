@@ -9,7 +9,7 @@ import uk.ac.manchester.tornado.api.types.arrays.LongArray;
 /** What runs on the GPU: orbits, and the picture. Everything is seen from the camera, in km, because a float cannot hold a place in the solar system. */
 final class Lens {
 
-    static final int VIEW = 48; // right, up, ahead (0-8), focal length, middle x, y (9-11), the Sun (12-15: place, radius), seconds (16), sky (17), rocks (18), discs (19), the camera from the Sun in AU (20-22), lines (23), dots (24), how much wider the orbits are (25), the Sun's grain (26), how calm it is (27), color (28-30), light (31), gas: kind, shape, size in AU, how much, seconds (32-36), points of the trail (37)
+    static final int VIEW = 48; // right, up, ahead (0-8), focal length, middle x, y (9-11), the Sun (12-15: place, radius), seconds (16), sky (17), rocks (18), discs (19), the camera from the Sun in AU (20-22), lines (23), dots (24), how much wider the orbits are (25), the Sun's grain (26), how calm it is (27), color (28-30), light (31), gas: kind, shape, size in AU, how much, seconds (32-36), points of the trail (37), how bright the stars are (38), 1 if the bright ones look larger, as from the ground (39)
     static final int DISC = 48; // place, radius (0-3), its axes (4-12), how flat (13), tint (14-16), air (17-20), size of a pixel (21), where the Sun is (22-24), how wide the Sun looks (25), four things that throw a shadow on it (26-41), how dry (42), how molten (43), the light that falls on it (44-46)
     static final int ABOUT = 6; // of each disc: where its map starts, width, height, kind, the map of its night, rings
     static final int LINE = 16; // place of the body, two axes of the ellipse (3-8), e, where on it (9, 10), color (11-13), strength (14)
@@ -374,7 +374,7 @@ final class Lens {
     /** The stars of Hipparcos. Each one gives its light to the four pixels around it. */
     static void stars(KernelContext gpu, FloatArray stars, FloatArray view, FloatArray depth, IntArray light, int count, int width, int height) {
         int id = gpu.globalIdx;
-        if (id < count) {
+        if (id < count && view.get(38) > 0f) {
             float x = stars.get(STAR * id);
             float y = stars.get(STAR * id + 1);
             float z = stars.get(STAR * id + 2);
@@ -386,14 +386,31 @@ final class Lens {
                 if (fx > 0f && fy > 0f && fx < width - 1.01f && fy < height - 1.01f) {
                     int px = (int) fx;
                     int py = (int) fy;
+                    float strong = stars.get(STAR * id + 4);
+                    if (view.get(39) > 0f && strong > 1.1f && fx > 5f && fy > 5f && fx < width - 6f && fy < height - 6f) {
+                        float narrow = 1f / (0.35f + 0.22f * strong);
+                        for (int j = -4; j <= 5; j++) {
+                            for (int i = -4; i <= 5; i++) {
+                                float gx = px + i - fx;
+                                float gy = py + j - fy;
+                                float much = 0.5f * TornadoMath.exp(-(gx * gx + gy * gy) * narrow) * view.get(38) * FINE;
+                                int pixel = (py + j) * width + px + i;
+                                if (depth.get(pixel) >= FAR) {
+                                    gpu.atomicAdd(light, 3 * pixel, (int) (much * stars.get(STAR * id + 3)));
+                                    gpu.atomicAdd(light, 3 * pixel + 1, (int) (much * strong));
+                                    gpu.atomicAdd(light, 3 * pixel + 2, (int) (much * stars.get(STAR * id + 5)));
+                                }
+                            }
+                        }
+                    }
                     for (int j = 0; j < 2; j++) {
                         for (int i = 0; i < 2; i++) {
                             int pixel = (py + j) * width + px + i;
                             float part = (i == 0 ? 1f - fx + px : fx - px) * (j == 0 ? 1f - fy + py : fy - py);
                             if (depth.get(pixel) >= FAR) {
-                                gpu.atomicAdd(light, 3 * pixel, (int) (part * stars.get(STAR * id + 3) * FINE));
-                                gpu.atomicAdd(light, 3 * pixel + 1, (int) (part * stars.get(STAR * id + 4) * FINE));
-                                gpu.atomicAdd(light, 3 * pixel + 2, (int) (part * stars.get(STAR * id + 5) * FINE));
+                                gpu.atomicAdd(light, 3 * pixel, (int) (part * stars.get(STAR * id + 3) * view.get(38) * FINE));
+                                gpu.atomicAdd(light, 3 * pixel + 1, (int) (part * stars.get(STAR * id + 4) * view.get(38) * FINE));
+                                gpu.atomicAdd(light, 3 * pixel + 2, (int) (part * stars.get(STAR * id + 5) * view.get(38) * FINE));
                             }
                         }
                     }

@@ -1,6 +1,6 @@
 ///usr/bin/env -S -u TORNADOVM_HOME jbang "$0" "$@" ; exit $?
 //JAVA 25+
-//DESCRIPTION The real solar system tonight and the whole life of the Sun, on the GPU, with a narrator. Quarkus, TornadoVM, jinfer
+//DESCRIPTION The real solar system tonight, the sky above your town, and everything from the Big Bang to the end of the Sun, on the GPU, with a narrator. Quarkus, TornadoVM, jinfer
 //DEPS io.quarkus:quarkus-bom:4.0.1@pom
 //DEPS io.quarkus:quarkus-rest-jackson
 //DEPS io.quarkus:quarkus-websockets-next
@@ -11,6 +11,7 @@
 //DEPS io.github.beehive-lab:jitllm:3.3.0-jdk22plus
 //DEPS com.qxotic:jinfer-kokoro:0.4.1
 //DEPS com.qxotic:jam-native:0.4.1
+//SOURCES src/main/java/demo/sun/Bang.java
 //SOURCES src/main/java/demo/sun/Crafts.java
 //SOURCES src/main/java/demo/sun/Door.java
 //SOURCES src/main/java/demo/sun/Engine.java
@@ -32,6 +33,7 @@
 //SOURCES src/main/java/demo/sun/Planets.java
 //SOURCES src/main/java/demo/sun/Rocks.java
 //SOURCES src/main/java/demo/sun/Sites.java
+//SOURCES src/main/java/demo/sun/Sky.java
 //SOURCES src/main/java/demo/sun/Small.java
 //SOURCES src/main/java/demo/sun/Sound.java
 //SOURCES src/main/java/demo/sun/Sounds.java
@@ -49,6 +51,7 @@
 //FILES data/crafts.bin.gz=src/main/resources/data/crafts.bin.gz
 //FILES data/credits.json=src/main/resources/data/credits.json
 //FILES data/facts.txt=src/main/resources/data/facts.txt
+//FILES data/figures.csv=src/main/resources/data/figures.csv
 //FILES data/flights.csv=src/main/resources/data/flights.csv
 //FILES data/landings.txt=src/main/resources/data/landings.txt
 //FILES data/life.txt=src/main/resources/data/life.txt
@@ -93,6 +96,7 @@
 //FILES data/stars.csv=src/main/resources/data/stars.csv
 //FILES data/stories.txt=src/main/resources/data/stories.txt
 //FILES data/versions.properties=src/main/resources/data/versions.properties
+//FILES data/towns.csv=src/main/resources/data/towns.csv
 //FILES data/worlds.txt=src/main/resources/data/worlds.txt
 //COMPILE_OPTIONS -parameters
 //RUNTIME_OPTIONS --add-modules jdk.incubator.vector --enable-native-access=ALL-UNNAMED -XX:MaxDirectMemorySize=8g

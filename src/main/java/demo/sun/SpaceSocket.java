@@ -21,7 +21,11 @@ public class SpaceSocket {
     private static final Logger LOG = Logger.getLogger("Space");
 
     /** One of them: a look, which asks for a picture; the id of a world to fly to; how many days pass in a second; a Julian day; now; the next eclipse; or a moment in the life of the Sun, with the seconds for its chapter, and whether it goes on, or a moment of a mission. Below 0 it is tonight again. */
-    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission, Hands hands) {
+    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission, Hands hands, Stand stand, String gaze, Boolean daylight) {
+    }
+
+    /** Somebody stands on the ground and looks up. @param look the id of a world to see first, or null */
+    public record Stand(String town, String country, double jd, String look, boolean daylight) {
     }
 
     /** Somebody flies the lander of Apollo 11. @param take true to get it anew @param begin true to start the clock @param auto the computer flies @param fuel for how many seconds, or 0 for as much as in 1969 */
@@ -72,6 +76,12 @@ public class SpaceSocket {
             } else {
                 space.steer(new Pilot.Stick(Math.clamp(wish.hands.ahead, -1, 1), Math.clamp(wish.hands.right, -1, 1), Math.clamp(wish.hands.up, -1, 1)), wish.hands.begin, wish.hands.auto);
             }
+        } else if (wish.stand != null) {
+            space.stand(wish.stand.town, wish.stand.country, wish.stand.jd, wish.stand.look, wish.stand.daylight);
+        } else if (wish.gaze != null) {
+            space.gaze(wish.gaze);
+        } else if (wish.daylight != null) {
+            space.daylight(wish.daylight);
         } else if (wish.go != null) {
             space.go(wish.go);
         } else if (wish.pace != null) {

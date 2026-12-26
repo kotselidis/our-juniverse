@@ -12,7 +12,7 @@
 <div id="names" aria-label="Worlds in the picture"></div>
 
 <nav id="modes" aria-label="What to see">
-  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="cloud">The life of the Sun</button><button data-to="heavy">If it were 20 times heavier</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button><button data-to="hop">Land it yourself</button>
+  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="sky">My sky</button><button data-to="bang">From the Big Bang</button><button data-to="heavy">A heavier Sun</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button><button data-to="hop">Land it yourself</button>
 </nav>
 
 <section id="missions" aria-label="Space missions" hidden></section>
@@ -42,6 +42,23 @@
   <button id="shot" hidden><img alt=""><small></small></button>
   <p id="maptext">Hot stars are on the left, bright ones at the top. The line is the way of this star through its life.</p>
 </aside>
+
+<section id="sky" aria-label="My sky" hidden>
+  <h2>My sky</h2>
+  <p id="skyhint">Pick a town and a day, like the one when you were born.</p>
+  <form id="skyform">
+    <label>Town<input id="town" type="text" required autocomplete="off" spellcheck="false" placeholder="Athens" aria-controls="townlist"></label>
+    <ul id="townlist" hidden></ul>
+    <label>Day<input id="skydate" type="date" min="1000-01-01" max="2999-12-31"></label>
+    <label>Time<input id="skytime" type="time"></label>
+    <button class="main">Show the sky</button><button type="button" id="skynow">Now</button>
+  </form>
+  <p id="skytrouble" role="alert"></p>
+  <p id="skyclock"></p>
+  <p id="skytext"></p>
+  <div id="skyup"></div>
+  <div id="skydo"><button id="daylight" aria-pressed="false">Daylight</button><button id="skywide" hidden>Whole sky</button></div>
+</section>
 
 <section id="hop" aria-label="Your flight" hidden>
   <p id="hopwhat">Height above the ground</p>

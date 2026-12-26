@@ -7,6 +7,7 @@ import java.util.List;
 /** The story of the Sun, in chapters: how old it is at each moment, and where the camera stands. The numbers of the star come from its table; the gas is a likeness. */
 final class Life {
 
+    static final int SUN = 2; // the chapter where its story begins; the ones before tell how everything did
     static final int CLOUD = 1;
     static final int NEBULA = 2;
     static final int REMNANT = 3;
@@ -48,6 +49,8 @@ final class Life {
     /** @param u how much of the chapter is over, 0 to 1 */
     Scene scene(int chapter, double u) {
         return switch (chapters.get(chapter).id) {
+            case "bang" -> nothing(u < Bang.BEGIN ? "In the beginning" : u < 0.62 ? "The first minutes" : "After 380,000 years", u < Bang.BEGIN ? "Everything in one point" : u < 0.62 ? "Hot fog of light and matter" : "The fog lifts, and light is free");
+            case "first" -> nothing(u < 0.42 ? "The dark ages" : "About 13.5 billion years ago", u < 0.42 ? "Gas falls together, in threads" : "The first stars and galaxies");
             case "cloud" -> {
                 var star = sun.at(mix(0, 40, u));
                 double size = grow(9000, 160, ease(0.1, 1, u));
@@ -125,6 +128,20 @@ final class Life {
                 double size = grow(5000, 400000, u);
                 yield new Scene(star, 0.8, 0, 0, REMNANT, 1, size, 1 - 0.55 * ease(0.6, 1, u), 1, 0, "sun", size * mix(2.4, 2.1, u), 0.3, "%,.0f years after the explosion".formatted(grow(2, 2000, u)), "Neutron star, or a black hole");
             }
+        };
+    }
+
+    /** Long before the Sun. */
+    private Scene nothing(String age, String stage) {
+        return new Scene(sun.at(0), 0, 0, 0, 0, 0, 1, 0, 1, 1, "sun", 9000 * 1.55, 0.15, age, stage);
+    }
+
+    /** @return how much of the starry sky can be seen */
+    double sky(int chapter, double u) {
+        return switch (chapters.get(chapter).id) {
+            case "bang" -> 0;
+            case "first" -> ease(0.9, 1, u);
+            default -> 1;
         };
     }
 

@@ -211,7 +211,35 @@ body.hopping #said:empty { visibility: hidden; }
 body.hopping #rocks, body.hopping #lines { display: none; }
 #names button#n-armstrong { color: #9fe6ff; }
 
+#sky { position: fixed; left: 20px; top: 58px; width: 316px; max-height: calc(100vh - 200px); overflow: auto; background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 14px; }
+#sky h2 { font-size: 23px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+#skyhint { color: var(--dim); line-height: 1.4; }
+#skyform { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; position: relative; }
+#skyform label { font-size: 13px; color: var(--dim); }
+#skyform label:first-child { grid-column: 1 / -1; }
+#skyform input { display: block; width: 100%; font-size: 15px; color: var(--ink); background: #0008; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+#townlist { position: absolute; left: 0; right: 0; top: 55px; z-index: 2; list-style: none; background: #16181d; border: 1px solid var(--line); border-radius: 6px; }
+#townlist button { display: block; width: 100%; text-align: left; border: 0; background: none; overflow: hidden; text-overflow: ellipsis; }
+#townlist button:hover, #townlist button:focus-visible { background: #ffffff1c; }
+#skytrouble { color: #ff9d80; }
+#skyclock { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; font-variant-numeric: tabular-nums; }
+#skytext { line-height: 1.45; margin-top: 3px; }
+#skyup { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+#skyup p { width: 100%; color: var(--dim); font-size: 13px; }
+#skyup button { font-size: 13.5px; padding: 2px 9px; }
+#skyup button[aria-current=true] { border-color: var(--sun); color: var(--sun); }
+#skydo { display: flex; gap: 6px; margin-top: 12px; }
+#skydo button[aria-pressed=false] { text-decoration: none; }
+#skydo button[aria-pressed=true] { border-color: var(--sun); color: var(--sun); }
+body.above header, body.above #rocks, body.above #time .tonight:first-child { display: none; }
+body.above #time label.tonight { display: flex; }
+#names button.wind { font-weight: 600; font-size: 15px; color: #cfc9ba; pointer-events: none; }
+#names button.figure { color: #86a6dd; pointer-events: none; }
+#names button.star { color: #c9c4b4; font-size: 12.5px; pointer-events: none; }
+
 @media (max-width: 900px) {
+  #sky { left: 12px; right: 12px; top: 54px; width: auto; padding: 8px 12px; max-height: 44vh; }
+  #skyhint { display: none; }
   header { right: 12px; left: 12px; top: 72px; width: auto; }
   body.life #tech { display: none; }
   #modes { left: 12px; right: 12px; top: 10px; transform: none; justify-content: space-between; }

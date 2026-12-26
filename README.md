@@ -4,7 +4,9 @@ The real solar system, tonight, drawn by Java on the GPU: the Sun, 8 planets, 46
 
 Fly to any world, look at photos from space missions, and let a narrator tell you about it. Turn time forward or back, from 3000 BC to 3000 AD, or jump to the next solar eclipse.
 
-Then watch the whole life of the Sun in 12 chapters, from a cold cloud to a red giant and a white dwarf, and see what would happen if it were twenty times heavier: a supernova.
+**See the sky above your town**, tonight or on any day from the year 1000 to 2999, such as the one when you were born. The narrator tells you what stands there, and a telescope brings the planets close.
+
+Then watch everything from the Big Bang to the end in 14 chapters: the first stars, the cold cloud that became the Sun, the red giant and the white dwarf. And see what would happen if it were twenty times heavier: a supernova.
 
 Or travel with seven spacecraft, from Voyager to Parker Solar Probe, along the paths they really flew.
 
@@ -22,6 +24,12 @@ And ask the narrator your own questions. A language model on your computer answe
 |---|---|
 | ![Saturn, with its facts and story](media/saturn.jpg) | ![The Earth beside the red giant](media/giant.jpg) |
 | ![Voyager 2 over Neptune in 1989](media/voyager.jpg) | ![New Horizons on its way to Pluto in 2015](media/pluto.jpg) |
+
+![The sky above Athens on an evening in August 1985, with Jupiter and the Milky Way](media/sky.jpg)
+
+| | |
+|---|---|
+| ![The Big Bang](media/bang.jpg) | ![The first stars light up](media/firststars.jpg) |
 
 ![Apollo 11, half a minute before the landing](media/landing.jpg)
 
@@ -85,7 +93,8 @@ Below each answer you see which facts the model was given. It can still make mis
 - **Grand Tour**: 24 worlds, with a story for each.
 - **Time**: stand still, real time, or up to a year in a second, in both directions.
 - **Next solar eclipse**: see the shadow of the Moon cross the Earth.
-- **The life of the Sun**, and **If it were 20 times heavier**: a told story with 16 chapters. Drag along the line to go to any moment. A diagram shows how hot and how bright the star is.
+- **My sky**: pick one of 571 towns, a day and a time. You see the stars, the constellations and the planets as they stood there, and hear what is up. Click a planet to look at it through the telescope. By day, **Daylight** switches the blue sky on and off. Try Luxor on 2 August 2027 at 13:02, when the Moon covers the Sun. Your town and your date stay on your computer.
+- **From the Big Bang**, and **A heavier Sun**: a told story with 18 chapters. Drag along the line to go to any moment. A diagram shows how hot and how bright the star is.
 - **The Moon landings**: Apollo 11, 12, 14, 15, 16 and 17, each in five chapters. The last minutes run in real time with the radio, and the panel shows the height, the speed and the way still to go.
 - **Land it yourself**: the arrow keys lean the lander, **W** and **S** change how fast it comes down, and **C** lets the computer fly. There are buttons for it on a touch screen. In the end you see how you did against Armstrong. Too easy? Try it with fuel for only 60 seconds.
 - **Ask the narrator**: type a question about the solar system.
@@ -100,10 +109,12 @@ Below each answer you see which facts the model was given. It can still make mis
 | **Measured** | Photos, maps, sizes, masses, stars, and the orbits that JPL publishes. The clouds on the Earth are from two days ago. |
 | **Calculated** | Positions, sunlight, shadows and eclipses. The planets are within about 0.2 degrees of JPL Horizons between 2000 and 2030, and eclipses come within minutes of NASA's times. The moons were fitted to Horizons from 1990 to 2049: 406 of 460 are typically within 5 degrees there, and for five small ones the place is only a guess. Long before or after, moons and asteroids drift away from their true places. |
 | **The life of the Sun** | Age, width, brightness, heat and mass come from the [MIST](https://mist.science) star models. Planets move outward as the Sun loses weight, and are gone once it has reached them. Other models differ, for example in whether the Earth escapes. |
+| **My sky** | Stars, planets, the Sun and the Moon stand where they did. Nine places between 1931 and 2027 were compared with JPL Horizons, and all are within 0.06 degrees. The times are those of the clocks in that town, as far as the time zone database knows them. Left out: the bending of light by the air, which lifts things at the horizon by half a degree, and the weather. The hills are invented. The lines of the constellations are drawn by us, and other books draw them differently. |
 | **Space missions** | The paths come from JPL Horizons, the 3D models from NASA, at their real size. Close to a planet, a path is kept as seen from there, so heights and times are right. Moons may be off by some degrees, and how a craft was turned is mostly a guess. |
 | **The Moon landings** | The ground comes from the Lunar Reconnaissance Orbiter: half a meter for each point beside the lander, coarser farther away. The Sun stands as high as it did, within 0.2 degrees. Heights are those that the crews read out, with a smooth curve between them. The way to go, how the lander leaned, the dust and the smallest craters are put together by us. Some photos from orbit were taken in the afternoon, so their light was turned around. In the bright day of the Moon, nobody could have seen the stars. |
 | **Land it yourself** | The ground, the crater, and the place, height and speed at the beginning are those of the real landing. How fast the legs may touch the ground, and how steep it may be, comes from NASA's report about them. There is as much fuel as leaves 45 seconds for somebody who flies like Armstrong, as he had. The lander itself is simple: it leans at most about 21 degrees, and its computer keeps the speed that you ask for. How it breaks or falls over is only drawn, and not calculated. A green point means that our computer pilot gets there safely, so a better pilot may find more. |
 | **Answers** | Written by a language model from the facts in this program, and nothing from the internet. |
+| **The Big Bang** | A likeness, and not a simulation. The times and the order of what happens are those that science knows. Nobody could have watched it from outside, because it happened everywhere. |
 | **Drawn by us** | The cloud, the disk, the nebula, the supernova and the molten Earth, which are likenesses and not simulations. The colors of Saturn, Uranus and Neptune, the fine lines in Saturn's rings, the boiling of the Sun, and worlds without a map, which are plain balls. Far worlds get as much light as near ones. |
 
 The Sun will not explode as a supernova: it is too light. It will become a red giant, and then a white dwarf.
@@ -115,6 +126,8 @@ The Sun will not explode as a supernova: it is too light. It will become a red g
 - [Orbit.java](src/main/java/demo/sun/Orbit.java), [Planets.java](src/main/java/demo/sun/Planets.java): where things are.
 - [Voice.java](src/main/java/demo/sun/Voice.java): the narrator, Kokoro, a speech network with 82 million parameters, in jinfer on the CPU. The voice is a blend of two of Kokoro's voices, Heart and Nicole. How the stories sound is written down in `speech.txt`, so you need no pronunciation program. After a change of a story, run `scripts/speak.py`.
 - [Star.java](src/main/java/demo/sun/Star.java), [Life.java](src/main/java/demo/sun/Life.java): the lives of both stars, and the scenes of the story.
+- [Bang.java](src/main/java/demo/sun/Bang.java): the Big Bang, two million points of light on the GPU.
+- [Sky.java](src/main/java/demo/sun/Sky.java): the sky above a town. The towns and the constellations were made with `scripts/sky.py`.
 - [Flight.java](src/main/java/demo/sun/Flight.java), [Crafts.java](src/main/java/demo/sun/Crafts.java), [Missions.java](src/main/java/demo/sun/Missions.java): the spacecraft. They are ray traced on the GPU, with shadows.
 - [Landing.java](src/main/java/demo/sun/Landing.java), [Sites.java](src/main/java/demo/sun/Sites.java): how the landers came down, and the ground below them. The GPU follows a ray for every pixel over the measured hills, and another one to the Sun for the shadows.
 - [Futures.java](src/main/java/demo/sun/Futures.java), [Pilot.java](src/main/java/demo/sun/Pilot.java): the 32,768 landings on the GPU, and yours. Both follow the same rules, and a test checks that they come to the same end.

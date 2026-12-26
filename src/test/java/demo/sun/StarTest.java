@@ -45,7 +45,7 @@ class StarTest {
     void everyMomentOfTheStoryCanBeDrawn() throws Exception {
         var life = new Life();
         var worlds = new Worlds(Small.known());
-        assertEquals(16, life.chapters.size());
+        assertEquals(18, life.chapters.size());
         for (int c = 0; c < life.chapters.size(); c++) {
             for (double u = 0; u < 1; u += 0.002) {
                 var s = life.scene(c, u);

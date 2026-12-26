@@ -24,7 +24,7 @@ const send = wish => { if (socket?.readyState === WebSocket.OPEN) socket.send(JS
 function connect() {
   socket = new WebSocket(`ws://${location.host}/space`)
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); if (hopping) take(); ask() } // the server may still be in the story of an older page
+  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); if (hopping) take(); if (watching && night) send({ stand: night }); ask() } // the server may still be in the story of an older page
   socket.onmessage = e => { waits = 0; typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data) }
   socket.onclose = e => {
     endTour()
@@ -69,6 +69,7 @@ function hear(news) {
   asteroids = news.rocks
   if (story) follow()
   if (hopping) cockpit()
+  if (watching) above()
   $('count').textContent = (news.rocks ? `${number(news.rocks)} asteroids and comets on their real orbits, ${rate} pictures a second` : news.asteroids || 'Loading the asteroids') + `. ${far(state.away)} from ${label(state.target)}`
   const at = story ? -1 : PACES.findIndex(p => Math.abs(p[0] - Math.abs(state.pace)) < 1e-9)
   if (document.activeElement !== $('pace') && at >= 0) { $('pace').value = state.pace < 0 ? -at : at; fast() }
@@ -91,12 +92,12 @@ function names() {
   for (const l of state.labels) {
     let b = buttons.get(l.id)
     if (!b) {
-      b = el('button', l.name, { className: l.moon ? 'moon' : '', id: `n-${l.id}` })
+      b = el('button', l.name, { className: l.moon ? 'moon' : { c: 'wind', f: 'figure', s: 'star' }[l.id[1] === '-' ? l.id[0] : ''] ?? '', id: `n-${l.id}` })
       b.onclick = () => { if (l.id !== state.trip?.mission && !hopping) visit(l.id) }
       buttons.set(l.id, b); $('names').append(b)
     }
     here.add(l.id)
-    b.classList.toggle('here', l.id === state.target)
+    b.classList.toggle('here', l.id === (state.above ? state.above.gaze : state.target))
     b.hidden = state.flying && l.id !== state.target
     b.style.transform = `translate(${Math.round(l.x * s + x)}px, ${Math.round(l.y * s + y - 14)}px)`
   }
@@ -146,6 +147,7 @@ async function begin() {
 
 /** Flies there, and tells its story. @param tour true if nobody clicked */
 async function visit(id, tour = false) {
+  if (watching) { gaze(id); return }
   if (hopping) leaveHop()
   if (story) closeLife()
   if (!tour) endTour()
@@ -251,7 +253,7 @@ $('tour').onclick = () => {
 const pressed = id => $(id).getAttribute('aria-pressed') === 'true'
 for (const id of ['voice', 'music', 'rocks', 'lines']) $(id).onclick = () => {
   const on = !pressed(id); $(id).setAttribute('aria-pressed', on)
-  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (hopping) hush(); else if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
+  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (watching) { on ? say(told) : hush() } else if (hopping) hush(); else if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
   if (id === 'music') { $('music').textContent = on ? 'Music on' : 'Music off'; tune() }
 }
 function fast() { const v = +$('pace').value, p = PACES[Math.abs(v)]; $('fast').textContent = p[1] + (v < 0 ? ', backwards' : '') }
@@ -370,14 +372,15 @@ function basis(facts) {
   $('basis').replaceChildren(el('span', 'The narrator looked at'), ...facts.map(f => el('button', f.from, { type: 'button', onclick: () => { const same = !text.hidden && text.textContent === f.text; text.textContent = f.text; text.hidden = same } })), text)
 }
 
-// ---- the life of the Sun
+// ---- the story of everything
 
-const HEAVY = 12 // the chapter where another Sun begins
+const SUN = 2, HEAVY = 14 // the chapters where the Sun begins, and another Sun
 let sun = null, trips = null // the life of the Sun, and the missions
 let story = null, playing = false, mine4 = 0, dragging = false, lasting = 20, shows = 0 // shows: the chapter on the page, which the picture may not have reached yet
 
 async function openLife(at) {
   if (hopping) leaveHop()
+  if (watching) leaveSky()
   endTour(); ++telling; hush()
   $('panel').hidden = true
   sun ??= await (await fetch('/api/life')).json()
@@ -387,10 +390,11 @@ async function openLife(at) {
 /** Begins one of the stories: the life of the Sun, or a mission. */
 function open(what, at) {
   if (hopping) leaveHop()
+  if (watching) leaveSky()
   story = what; quiet()
   for (const b of buttons.values()) b.remove()
   buttons.clear()
-  $('map').hidden = $('maptext').hidden = !!story.id; $('shot').hidden = true
+  $('map').hidden = $('maptext').hidden = !!story.id || at < SUN; $('shot').hidden = true
   $('now4').replaceChildren(); $('age').textContent = $('stage').textContent = ''
   document.body.classList.add('life'); document.body.classList.toggle('apollo', !!story.id?.startsWith('apollo'))
   for (const id of ['chapters', 'play', 'star']) $(id).hidden = false
@@ -409,15 +413,15 @@ function closeLife(tell = false) {
   for (const b of buttons.values()) b.remove()
   buttons.clear()
   if (tell) tale(-1, 20, false)
-  tune(); modes(0)
+  tune(); modes('tonight')
 }
 
 /** Asks for a moment of the story. */
 const tale = (life, lasts, play) => { lasting = lasts; send({ life, lasts, play, ...(story?.id && { mission: story.id }) }) }
-const which = at => story.id ? 3 : at < HEAVY ? 1 : 2
+const which = at => story.id ? 'missions' : at < HEAVY ? 'bang' : 'heavy'
 const last = n => n === story.chapters.length - 1 || !story.id && n === HEAVY - 1
 
-const modes = n => [...$('modes').children].forEach((b, i) => b.setAttribute('aria-current', i === n))
+const modes = to => [...$('modes').children].forEach(b => b.setAttribute('aria-current', b.dataset.to === to))
 
 /** Tells a chapter. The picture takes as long as the voice. @param u where to begin, 0 is its first word and 1 its end */
 function chapter(n, u = 0) {
@@ -518,8 +522,10 @@ for (const b of $('modes').children) b.onclick = () => {
   if (b.dataset.to === 'missions') { choose(); return }
   menu(false)
   if (b.dataset.to === 'hop') { openHop(); return }
+  if (b.dataset.to === 'sky') { openSky(); return }
+  if (b.dataset.to === 'tonight' && watching) { leaveSky(); send({ life: -1 }); return }
   if (b.dataset.to === 'tonight' && hopping) { leaveHop(); send({ life: -1 }); return }
-  b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'cloud' ? 0 : HEAVY)
+  b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'bang' ? 0 : HEAVY)
 }
 
 // ---- space missions
@@ -586,12 +592,14 @@ function follow() {
     return
   }
   $('age').textContent = s.age; $('stage').textContent = s.stage
-  const gone = s.chapter === 0 && s.u < .6, dead = s.radius < .001
+  $('map').hidden = $('maptext').hidden = s.chapter < SUN
+  if (s.chapter < SUN) { $('now4').replaceChildren(); return }
+  const gone = s.chapter === SUN && s.u < .6, dead = s.radius < .001
   const many = n => n >= 1e6 ? `${number(n / 1e6)} million` : n < 1e-4 ? 'almost 0' : good(n)
   const facts = gone ? [['Mass', '1 Sun, still a cloud']] : [
     ['Width', dead ? 'about 20 km' : s.radius < .1 ? `${good(s.radius * 109.2)} Earths` : `${good(s.radius)} ${s.radius === 1 ? 'Sun' : 'Suns'}`],
     ['Brightness', `${many(s.light)} ${many(s.light) === '1' ? 'Sun' : 'Suns'}`],
-    ['Surface', s.star === 20 && s.chapter > 13 && s.light !== 1 && dead ? 'very hot' : `${number(Math.round(s.heat / 10) * 10)} K`],
+    ['Surface', s.star === 20 && s.chapter > HEAVY + 1 && s.light !== 1 && dead ? 'very hot' : `${number(Math.round(s.heat / 10) * 10)} K`],
     ['Mass', `${good(s.mass)} ${good(s.mass) === '1' ? 'Sun' : 'Suns'}`]]
   $('now4').replaceChildren(...facts.map(([a, b]) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); return d }))
   diagram(s, gone || dead)
@@ -619,6 +627,100 @@ function diagram(s, none) {
   c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke()
 }
 
+// ---- the sky above a town
+
+let watching = false, night = null, told = [], towns = null, nights = 0 // night: what the server was asked to show
+
+async function openSky() {
+  if (hopping) leaveHop()
+  if (story) closeLife()
+  if (watching) return
+  endTour(); ++telling; hush(); quiet()
+  $('panel').hidden = true
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  watching = true
+  document.body.classList.add('life', 'above')
+  $('lines').textContent = 'Constellations'
+  $('sky').hidden = false; $('said').textContent = ''
+  modes('sky'); tune()
+  towns ??= await (await fetch('/api/towns')).json()
+  if (!watching || $('town').value) { if (watching) sky($('skydate').value, $('skytime').value); return }
+  let last = null
+  try { last = JSON.parse(localStorage.getItem('sky')) } catch { /* then as if it was never there */ }
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const here = towns.find(t => t.name === last?.town && t.country === last?.country) ?? towns.find(t => t.zone === zone && zone.endsWith(t.name.replaceAll(' ', '_'))) ?? towns.find(t => t.zone === zone) ?? towns.find(t => t.name === 'Athens')
+  $('town').value = townName(here)
+  sky(last?.date ?? '', last?.time ?? '')
+}
+
+function leaveSky() {
+  watching = false; night = null; told = []; ++nights; hush()
+  document.body.classList.remove('life', 'above')
+  $('lines').textContent = 'Orbits'
+  $('sky').hidden = true
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  modes('tonight'); tune()
+}
+
+const townName = t => `${t.name}, ${t.country}`
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const findTown = () => { const q = plain($('town').value.trim()); return q && (towns?.find(t => plain(townName(t)) === q) ?? towns?.find(t => plain(t.name) === q) ?? towns?.find(t => plain(t.name).startsWith(q))) }
+
+/** Asks what stands above the town, shows it and says it. @param date,time empty for now */
+async function sky(date, time) {
+  const town = findTown(), mine = ++nights
+  $('townlist').hidden = true; $('skytrouble').textContent = ''
+  if (!town) { $('skytrouble').textContent = 'I do not know this town. Try a larger one close to it.'; return }
+  $('town').value = townName(town)
+  const reply = await fetch('/api/sky', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ town: town.name, country: town.country, date, time }) })
+  if (!watching || mine !== nights) return
+  if (!reply.ok) { $('skytrouble').textContent = 'This date does not work. Take a year from 1000 to 2999.'; return }
+  const news = await reply.json()
+  if (!watching || mine !== nights) return
+  localStorage.setItem('sky', JSON.stringify({ town: town.name, country: town.country, date, time: date ? news.clock.slice(11) : '' }))
+  ;[$('skydate').value, $('skytime').value] = news.clock.split(' ')
+  $('skytext').textContent = news.sky.text
+  $('daylight').setAttribute('aria-pressed', 'false')
+  night = { town: town.name, country: town.country, jd: news.sky.jd, look: news.sky.look, daylight: false }
+  send({ stand: night })
+  told = news.voice
+  if (pressed('voice')) say(told); else hush()
+}
+
+/** Says what the server has prepared, one sentence after the other. */
+function say(sentences) { hush(); queue = [...sentences]; if (queue.length) speak(++telling) }
+
+$('skyform').onsubmit = e => { e.preventDefault(); sky($('skydate').value, $('skytime').value) }
+$('skynow').onclick = () => sky('', '')
+$('daylight').onclick = () => { const on = !pressed('daylight'); $('daylight').setAttribute('aria-pressed', on); if (night) night.daylight = on; send({ daylight: on }) }
+$('town').oninput = () => {
+  const q = plain($('town').value.trim()), found = q ? towns?.filter(t => plain(t.name).startsWith(q)).concat(towns.filter(t => !plain(t.name).startsWith(q) && plain(townName(t)).includes(q))).slice(0, 8) ?? [] : []
+  $('townlist').hidden = !found.length
+  $('townlist').replaceChildren(...found.map(t => { const li = el('li'); li.append(el('button', townName(t), { type: 'button', onclick: () => { $('town').value = townName(t); $('townlist').hidden = true; $('skydate').focus() } })); return li }))
+}
+$('town').onfocus = () => $('town').select()
+document.addEventListener('pointerdown', e => { if (!$('skyform').contains(e.target)) $('townlist').hidden = true })
+$('sky').onkeydown = e => { if (e.key === 'Escape') $('townlist').hidden = true }
+
+/** Points the telescope at a world. */
+const gaze = id => { if (id[1] !== '-') send({ gaze: id }) }
+$('skywide').onclick = () => send({ gaze: '' })
+
+/** Writes down the time there, and what can be seen. */
+function above() {
+  const a = state.above
+  if (!a || !night) return
+  const larger = a.closer > 1.3
+  $('skyclock').textContent = a.clock + (larger ? `, ${number(a.closer, a.closer < 10 ? 1 : 0)} times larger` : '')
+  $('skywide').hidden = !larger && !a.gaze
+  const key = a.up.map(u => u.id).join() + a.gaze
+  if ($('skyup').dataset.key === key) return
+  $('skyup').dataset.key = key
+  $('skyup').replaceChildren(el('p', a.up.length ? 'Through the telescope:' : 'No planet is above the horizon now.'), ...a.up.map(u => { const b = el('button', u.name, { type: 'button', onclick: () => gaze(u.id) }); b.setAttribute('aria-current', u.id === a.gaze); return b }))
+}
+
 // ---- land it yourself
 
 let scarce = false // fuel for one minute only
@@ -630,6 +732,7 @@ const axis = (more, less) => keys.has(more) - keys.has(less)
 const hands = () => { if (hopping && begun) send({ hands: { take: false, begin: true, auto, ahead: axis('ArrowUp', 'ArrowDown'), right: axis('ArrowRight', 'ArrowLeft'), up: axis('KeyW', 'KeyS'), fuel: 0 } }) }
 
 function openHop() {
+  if (watching) leaveSky()
   if (story) closeLife()
   endTour(); ++telling; hush(); quiet()
   $('panel').hidden = true
@@ -638,7 +741,7 @@ function openHop() {
   hopping = true
   document.body.classList.add('life', 'hopping')
   $('hop').hidden = $('sticks').hidden = false
-  modes(4); $('modes').children[4].scrollIntoView({ inline: 'nearest', block: 'nearest' }); tune(); restart()
+  modes('hop'); $('modes').querySelector('[data-to=hop]').scrollIntoView({ inline: 'nearest', block: 'nearest' }); tune(); restart()
 }
 
 function leaveHop() {
@@ -646,7 +749,7 @@ function leaveHop() {
   document.body.classList.remove('life', 'hopping')
   $('hop').hidden = $('sticks').hidden = $('brief').hidden = true
   $('said').textContent = ''
-  modes(0); tune()
+  modes('tonight'); tune()
 }
 
 function restart() {
@@ -774,7 +877,7 @@ const songs = new Map()
 /** Plays the right piece, or none. Browsers only allow it after a first click. */
 async function tune() {
   if (!sound) return
-  const want = pressed('music') ? story || hopping ? 'life' : 'tonight' : ''
+  const want = pressed('music') ? story || hopping || watching ? 'life' : 'tonight' : ''
   if (want === song) return
   song = want
   const now = sound.currentTime
@@ -803,7 +906,7 @@ for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () 
 
 // ---- under the hood
 
-const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], ground: ['Ground of the Moon', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], ground: ['Ground of the Moon', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], air: ['Air and hills', '#7fb0e8'], bang: ['Big Bang', '#ff9b5c'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
 const curve = []
 let looked = performance.now()
 
@@ -833,7 +936,7 @@ function engine(t) {
   const orbits = t.orbits * rate
   rows('numbers', [hopping && !state?.hop?.end ? ['Landings flown to the end', `${number(landings * rate / 1e6, 1)} million/s`] : ['Orbits solved', orbits ? `${number(orbits / 1e6)} million/s` : 'none now'], t.gpu.memory > 0 && ['GPU memory in use', mb(t.gpu.memory)], ['Pictures to the browser', `${number(flow / 1e6)} MB/s`]])
   const time = { ...t.steps }
-  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.fly = (time.fly ?? 0) + (time.mark ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0)
+  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.fly = (time.fly ?? 0) + (time.mark ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0); time.stars = (time.stars ?? 0) + (time.figures ?? 0); time.bang = (time.bang ?? 0) + (time.flash ?? 0)
   const parts = Object.entries(STEPS).map(([id, [name, color]]) => ({ name, color, ms: time[id] ?? 0 })), all = parts.reduce((a, p) => a + p.ms, 0)
   $('frame').textContent = `${number(all, 1)} ms`
   $('bar').replaceChildren(...parts.map(p => { const d = el('div', null, { title: `${p.name}: ${p.ms.toFixed(2)} ms` }); d.style.cssText = `flex:${p.ms / (all || 1)} 0 0;background:${p.color}`; return d }))
