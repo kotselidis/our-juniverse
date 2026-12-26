@@ -49,6 +49,10 @@
    "Made by this program: slow chords, and a bell for each planet from Mercury to Uranus when it has gone around the Sun once. Twelve seconds are a year. The notes were chosen because they sound well together, they are not a measurement."
   ],
   [
+   "Your hands",
+   "The pictures of the camera go to the demo on your own computer and nowhere else, and none is kept. Two networks look for hands in them, and they can be wrong, for example in bad light."
+  ],
+  [
    "Under the hood",
    "Everything there is measured while you watch. The load and the memory are those of the whole GPU, also from other programs. The times of the kernels come from TornadoVM's profiler, which looks at one picture in ninety."
   ],
@@ -253,6 +257,20 @@
    "for": "Java on the GPU: orbits, light and pictures",
    "license": "Apache 2.0",
    "url": "https://github.com/beehive-lab/TornadoVM"
+  },
+  {
+   "name": "jitNN",
+   "by": "Beestream",
+   "for": "Finds your hands in the pictures of the camera, on the GPU",
+   "license": "Apache 2.0",
+   "url": "https://github.com/beestream-ai/jitNN"
+  },
+  {
+   "name": "MediaPipe Hands",
+   "by": "Google, as ONNX files of OpenCV Zoo",
+   "for": "The two networks that find hands and fingers",
+   "license": "Apache 2.0",
+   "url": "https://github.com/opencv/opencv_zoo"
   },
   {
    "name": "Quarkus",

@@ -9,6 +9,7 @@
 //DEPS io.github.beehive-lab:tornado-drivers-cuda:8.3.1-jdk22plus
 //DEPS io.github.beehive-lab:tornado-drivers-metal:8.3.1-jdk22plus
 //DEPS io.github.beehive-lab:jitllm:3.3.0-jdk22plus
+//DEPS ai.beestream:jitnn-onnx:0.3.0
 //DEPS com.qxotic:jinfer-kokoro:0.4.1
 //DEPS com.qxotic:jam-native:0.4.1
 //SOURCES src/main/java/demo/sun/Bang.java
@@ -18,7 +19,10 @@
 //SOURCES src/main/java/demo/sun/Facts.java
 //SOURCES src/main/java/demo/sun/Flight.java
 //SOURCES src/main/java/demo/sun/Futures.java
+//SOURCES src/main/java/demo/sun/Grasp.java
 //SOURCES src/main/java/demo/sun/Guide.java
+//SOURCES src/main/java/demo/sun/Hands.java
+//SOURCES src/main/java/demo/sun/HandSocket.java
 //SOURCES src/main/java/demo/sun/Landing.java
 //SOURCES src/main/java/demo/sun/Lens.java
 //SOURCES src/main/java/demo/sun/Library.java

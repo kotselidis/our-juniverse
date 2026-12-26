@@ -137,6 +137,113 @@ canvas.onkeydown = e => {
   if (step) { hand[step[0]] += step[1]; e.preventDefault() }
 }
 
+// ---- hands in front of the camera. The pictures go to Java on this computer, and nowhere else
+
+const camera = $('camera'), film = document.createElement('canvas'), lens = film.getContext('2d', { willReadFrequently: true })
+const air = $('palms').getContext('2d')
+const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]
+let eyes = null, alone = 0, closed = -1e9 // since when nobody shows a hand, and when the last fist was made
+
+async function openEyes() {
+  if (eyes) { closeEyes(); return }
+  if (!navigator.mediaDevices?.getUserMedia) { $('said').textContent = 'This browser gives no camera to this page.'; return }
+  const mine = eyes = { stream: null, socket: null }
+  $('hands').setAttribute('aria-pressed', true); $('hands').textContent = 'Hands on'
+  try { mine.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } }, audio: false }) } catch (e) {
+    if (eyes === mine) closeEyes(e.name === 'NotAllowedError' ? 'Without the camera, I cannot see your hands. The browser can allow it for this page.' : e.name === 'NotFoundError' ? 'There is no camera.' : `The camera does not start: ${e.message}`)
+    return
+  }
+  if (eyes !== mine) { for (const t of mine.stream.getTracks()) t.stop(); return }
+  mine.stream.getVideoTracks()[0].onended = () => { if (eyes === mine) closeEyes('The camera is gone.') }
+  camera.srcObject = mine.stream
+  await camera.play().catch(() => {})
+  if (eyes !== mine) return
+  $('mirror').hidden = $('palms').hidden = false; document.body.classList.add('hands'); $('seen').textContent = 'Getting ready'
+  const s = mine.socket = new WebSocket(`ws://${location.host}/hands`)
+  s.onopen = () => s.send(pressed('voice') ? 'voice' : 'quiet')
+  s.onmessage = e => {
+    if (eyes !== mine) return
+    const news = JSON.parse(e.data)
+    if (news.soon) { $('said').textContent = news.soon; return }
+    if (news.broken) { closeEyes(news.broken); return }
+    if (news.ready) {
+      $('said').textContent = ''; alone = performance.now()
+      if (news.voice && pressed('voice') && narrator.paused && !story && !hopping) say([news.voice])
+    } else grasp(news)
+    glance(mine)
+  }
+  s.onclose = () => { if (eyes === mine) closeEyes('The connection to your hands was lost.') }
+}
+
+function closeEyes(why = '') {
+  const { stream, socket } = eyes
+  eyes = null
+  for (const t of stream?.getTracks() ?? []) t.stop()
+  socket?.close(); camera.srcObject = null
+  $('mirror').hidden = $('palms').hidden = true; document.body.classList.remove('hands')
+  $('hands').setAttribute('aria-pressed', false); $('hands').textContent = 'Use hands'; $('said').textContent = why
+}
+$('hands').onclick = openEyes
+
+/** Sends the next picture of the camera, as in a mirror. Only one is on its way at a time. */
+function glance(mine) {
+  const go = () => {
+    if (eyes !== mine || mine.socket.readyState !== WebSocket.OPEN) return
+    if (!camera.videoWidth) { setTimeout(go, 50); return }
+    const w = 640, h = Math.min(1280, Math.round(w * camera.videoHeight / camera.videoWidth))
+    if (film.width !== w || film.height !== h) { film.width = w; film.height = h }
+    lens.setTransform(-1, 0, 0, 1, w, 0); lens.drawImage(camera, 0, 0, w, h)
+    const from = lens.getImageData(0, 0, w, h).data, to = new Uint8Array(4 + 3 * w * h)
+    to[0] = w >> 8; to[1] = w; to[2] = h >> 8; to[3] = h
+    for (let i = 0, j = 4; i < from.length; i += 4) { to[j++] = from[i]; to[j++] = from[i + 1]; to[j++] = from[i + 2] }
+    mine.socket.send(to)
+  }
+  document.hidden || !camera.requestVideoFrameCallback ? setTimeout(go, 33) : camera.requestVideoFrameCallback(go)
+}
+
+/** Does what the hands want. */
+function grasp(news) {
+  const now = performance.now(), n = news.hands.length
+  if (n) alone = now
+  hand.dx -= news.yaw / 2.6; hand.dy += news.pitch / 2.6; hand.zoom -= Math.log(news.zoom)
+  if (news.fist) { closed = now; flyOn() }
+  $('mirror').classList.toggle('fist', now - closed < 1500)
+  $('seen').textContent = now - closed < 1500 || news.hands.some(h => h.fist) ? hopping ? 'Fist: does nothing here' : 'Fist: fly on' : !n ? now - alone > 3000 ? 'Hold a hand up, about an arm away' : 'No hand' : n === 1 ? 'One hand: look around' : 'Two hands: come closer'
+  drawHands(news)
+}
+
+/** The fist: the next world, the next planet above the town, or the next chapter. */
+function flyOn() {
+  if (hopping || !state) return
+  if (story) $('on').click()
+  else if (watching) {
+    const up = state.above?.up ?? [], at = up.findIndex(u => u.id === state.above?.gaze)
+    send({ gaze: up[at + 1]?.id ?? '' }) // after the last one the whole sky
+  } else if (stop >= 0) onward()
+  else visit(ROW[(ROW.indexOf(state.target) + 1) % ROW.length])
+}
+
+/** Hands made of stars, in front of the picture. */
+function drawHands({ hands, high }) {
+  const c = $('palms'), w = innerWidth, h = innerHeight
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
+  air.clearRect(0, 0, w, h)
+  const wide = Math.min(w * .8, h * .85 / high), x = i => (w - wide) / 2 + i * wide, y = i => (h - wide * high) / 2 + i * wide
+  air.globalCompositeOperation = 'lighter'
+  for (const { points: p, fist } of hands) {
+    const color = fist ? '255,110,185' : '130,190,255'
+    air.strokeStyle = `rgba(${color},.4)`; air.lineWidth = 2
+    air.beginPath()
+    for (const bone of BONES) bone.forEach((k, i) => air[i ? 'lineTo' : 'moveTo'](x(p[2 * k]), y(p[2 * k + 1])))
+    air.stroke()
+    for (let k = 0; k < 21; k++) {
+      const r = k && k % 4 === 0 ? 17 : 10, a = x(p[2 * k]), b = y(p[2 * k + 1]), g = air.createRadialGradient(a, b, 0, a, b, r)
+      g.addColorStop(0, '#fff'); g.addColorStop(.18, `rgba(${color},.9)`); g.addColorStop(1, `rgba(${color},0)`)
+      air.fillStyle = g; air.fillRect(a - r, b - r, 2 * r, 2 * r)
+    }
+  }
+}
+
 // ---- worlds
 
 async function begin() {
@@ -947,6 +1054,7 @@ function engine(t) {
     ['Answers', guide.state === 'READY' ? `${guide.model.replace(/(-UD)?-I?Q\d.*$/, '')} in jitLLM ${t.versions.jitllm}` : guide.state === 'LOADING' ? 'jitLLM is loading a model' : 'jitLLM, needs a model'],
     ['Voice', `Kokoro in jinfer ${t.versions.jinfer}, CPU`],
     t.voice.busy ? ['', 'Speaking a new story now'] : t.voice.last && ['', t.voice.last],
+    eyes && ['Hands', `found with jitNN ${t.versions.jitnn}, GPU`],
     ['Music', t.music || 'made with TornadoVM'],
     ['Web', `Quarkus ${t.versions.quarkus}`],
     ['JVM', `Java ${t.jvm.version}`],
