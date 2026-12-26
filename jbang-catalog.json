@@ -1,0 +1,10 @@
+{
+  "catalogs": {},
+  "aliases": {
+    "juniverse": {
+      "script-ref": "Juniverse.java",
+      "description": "The real solar system tonight and the whole life of the Sun, on the GPU, with a narrator. Quarkus, TornadoVM, jinfer"
+    }
+  },
+  "templates": {}
+}

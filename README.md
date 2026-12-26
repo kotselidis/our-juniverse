@@ -6,17 +6,29 @@ Fly to any world, look at photos from space missions, and let a narrator tell yo
 
 Then watch the whole life of the Sun in 12 chapters, from a cold cloud to a red giant and a white dwarf, and see what would happen if it were twenty times heavier: a supernova.
 
+![The solar system tonight, with 1.6 million asteroids](media/tonight.jpg)
+
+| | |
+|---|---|
+| ![Saturn, with its facts and story](media/saturn.jpg) | ![The Earth beside the red giant](media/giant.jpg) |
+
+![A supernova, if the Sun were twenty times heavier](media/supernova.jpg)
+
 ## Start
 
 You need Java 25 and a GPU that TornadoVM can use: Apple Silicon, or NVIDIA (not tested yet).
 
+With [JBang](https://www.jbang.dev), without cloning anything:
+
 ```bash
-./run.sh
+jbang juniverse@kotselidis/our-juniverse
 ```
 
-Then open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
+When it is ready, the terminal says so: open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
 
-`PORT=9000 ./run.sh` takes another port.
+JBang fetches JDK 25 if you do not have it, and TornadoVM comes from Maven Central.
+
+In a clone of this repository, `./run.sh` builds with Maven instead, and runs the tests. `PORT` changes the port, `STORE` the folder of the downloads, and `GPU_MEMORY` how much memory the GPU may use at most (4GB).
 
 ## What you can do
 
