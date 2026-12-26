@@ -73,6 +73,10 @@ h1 { font-size: 21px; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0
 
 #shot { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; white-space: normal; }
 #shot img { width: 100%; height: 168px; object-fit: cover; border-radius: 6px; background: #16181d; display: block; }
+body.apollo #star { width: 392px; }
+body.apollo #said { width: fit-content; background: #000a; border-radius: 8px; padding: 6px 16px; }
+body.apollo #said:empty { visibility: hidden; }
+body.apollo #shot img { height: min(358px, calc(100vh - 560px)); min-height: 150px; object-fit: contain; background: #000; }
 #shot small { display: block; margin-top: 5px; color: var(--dim); font-size: 12.5px; line-height: 1.35; }
 
 #tech { position: fixed; right: 20px; top: 16px; width: 316px; background: var(--glass); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.4; max-height: calc(100vh - 190px); overflow: auto; }
@@ -99,6 +103,31 @@ h1 { font-size: 21px; font-weight: 600; letter-spacing: -.01em; text-shadow: 0 0
 footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 34px 24px 12px; background: linear-gradient(#0000, #000c 45%); pointer-events: none; }
 footer > * { pointer-events: auto; }
 #said { text-align: center; min-height: 23px; text-shadow: 0 0 6px #000; pointer-events: none; }
+#questions { position: relative; display: flex; gap: 6px; width: min(620px, 100%); margin: 0 auto 10px; }
+#questions input { flex: 1; min-width: 0; background: var(--glass); border: 1px solid var(--line); border-radius: 6px; padding: 8px 13px; }
+#questions input::placeholder { color: var(--dim); }
+#ideas { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+#ideas button { background: var(--glass); font-size: 13.5px; }
+#ideas button:hover { background: #2a2c31; }
+#answer, #models { position: relative; width: min(700px, 100%); margin: 0 auto 10px; background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px 13px; max-height: 44vh; overflow: auto; }
+#asked { font-size: 14px; font-weight: 400; color: var(--dim); padding-right: 36px; }
+#words { font-size: 19px; line-height: 1.45; margin-top: 4px; min-height: 28px; }
+#words.bad, #trouble { color: #ff9d80; }
+#closeanswer, #closemodels { position: absolute; right: 10px; top: 9px; font-size: 19px; line-height: 1; padding: 3px 9px; }
+#basis { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 9px; color: var(--dim); font-size: 12.5px; }
+#basis button { font-size: 12.5px; padding: 1px 8px; color: var(--dim); }
+#basis p { width: 100%; color: var(--ink); font-size: 13.5px; }
+#models > p { margin: 0 24px 8px 0; line-height: 1.45; }
+#models ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#models li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: baseline; }
+#models li.best { border-color: #ffc46b; }
+#models li span { opacity: .7; font-size: 12px; }
+#models li p { grid-column: 1 / -1; margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; opacity: .85; }
+#models .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 720px) { #models ul { grid-template-columns: 1fr; } }
+#models div { display: flex; gap: 6px; }
+#models input { flex: 1; min-width: 0; background: #0008; border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; }
+#trouble { margin: 8px 0 0; }
 #planets { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; margin-bottom: 9px; }
 #planets button { background: none; border-color: #0000; padding: 3px 10px; }
 #planets button:hover { background: #ffffff1c; }
@@ -111,7 +140,7 @@ footer > * { pointer-events: auto; }
 #line div { flex: 1; height: 5px; border-radius: 3px; background: #ffffff30; overflow: hidden; }
 #line div i { display: block; height: 100%; width: 0; background: var(--sun); }
 #line:hover div { background: #ffffff48; }
-body.life .tonight, body.life #planets, body.life #tour, body.life #search, body.life #count { display: none; }
+body.life .tonight, body.life #questions, body.life #models, body.life #planets, body.life #tour, body.life #search, body.life #count { display: none; }
 body.life #time { justify-content: center; }
 body.life #said { max-width: 76ch; margin: 0 auto 10px; font-size: 17px; line-height: 1.45; }
 #time { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 22px; }
@@ -145,6 +174,7 @@ dialog::backdrop { background: #000a; }
   #modes { left: 12px; right: 12px; top: 10px; transform: none; justify-content: space-between; }
   #modes button { padding: 5px 8px; font-size: 13px; white-space: normal; }
   #tech { top: auto; bottom: 276px; right: 12px; width: auto; }
+  body:has(#models:not([hidden])) #tech, body:has(#answer:not([hidden])) #tech { display: none; }
   #tech:has([aria-expanded=true]) { left: 12px; width: auto; max-height: 50vh; z-index: 4; }
   #star { left: 12px; top: 112px; width: 230px; }
   #map, #maptext, #shot { display: none; }

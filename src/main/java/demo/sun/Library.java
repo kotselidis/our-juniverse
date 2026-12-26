@@ -2,14 +2,17 @@ package demo.sun;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.ServiceUnavailableException;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,8 +50,8 @@ public class Library {
     record Story(List<Life.Chapter> chapters, List<double[]> sun, List<double[]> heavy) {
     }
 
-    /** @param photo what the craft saw there, or null */
-    record Leg(String id, String title, String when, String text, Shown photo) {
+    /** @param photos what the craft or its crew saw there @param radio true if we hear the radio instead of the narrator @param heard second of the recording when the picture begins @param seconds that the chapter takes, or 0 */
+    record Leg(String id, String title, String when, String text, List<Shown> photos, boolean radio, double heard, double seconds) {
     }
 
     record Trip(String id, String name, String who, String line, List<Leg> chapters) {
@@ -60,6 +63,8 @@ public class Library {
     Space space;
     @Inject
     Voice voice;
+    @Inject
+    Guide guide;
     @Inject
     Music music;
     @Inject
@@ -133,7 +138,25 @@ public class Library {
     @Path("/missions")
     public List<Trip> missions() {
         worlds();
-        return space.missions().all.stream().map(m -> new Trip(m.id(), m.name(), m.who(), m.line(), m.chapters().stream().map(c -> new Leg(c.id(), c.title(), c.when(), c.text(), shown(c.photo()))).toList())).toList();
+        return space.missions().all.stream().map(m -> new Trip(m.id(), m.name(), m.who(), m.line(), m.chapters().stream().map(c -> leg(m.id(), c)).toList())).toList();
+    }
+
+    private Leg leg(String mission, Missions.Chapter c) {
+        boolean radio = c.look().equals("land");
+        return new Leg(c.id(), c.title(), c.when(), c.text(), c.photos().stream().map(this::shown).filter(java.util.Objects::nonNull).toList(), radio, radio ? space.landing(mission).heard + space.landing(mission).seconds(c.from()) : 0, radio ? (c.to() - c.from()) * 86_400 : 0);
+    }
+
+    /** What the crew and Houston said while they landed, as it was recorded. */
+    @GET
+    @Path("/radio/{mission}")
+    @Produces("audio/mpeg")
+    public Response radio(@PathParam("mission") String id) throws Exception {
+        worlds();
+        var landing = space.landing(id);
+        if (landing == null) {
+            throw new NotFoundException();
+        }
+        return kept(space.store().get("radio/" + id + ".mp3", landing.radio, landing.sha256, n -> { }).toFile());
     }
 
     @GET
@@ -200,6 +223,55 @@ public class Library {
         return engine.now();
     }
 
+    record Question(String text) {
+    }
+
+    record Model(String path) {
+    }
+
+    @GET
+    @Path("/guide")
+    public Guide.Status guide() {
+        return guide.status();
+    }
+
+    /** Points to a language model. JSON only, so no other web page can do this. */
+    @POST
+    @Path("/guide")
+    @Consumes("application/json")
+    public Guide.Status use(Model model) {
+        guide.use(model.path == null ? "" : model.path);
+        return guide.status();
+    }
+
+    /** One line of JSON for each sentence, while the model writes. */
+    @POST
+    @Path("/ask")
+    @Consumes("application/json")
+    @Produces("application/x-ndjson")
+    public StreamingOutput ask(Question question) {
+        worlds();
+        return out -> guide.ask(question.text == null ? "" : question.text, piece -> {
+            try {
+                out.write((json.writeValueAsString(piece) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.flush();
+            } catch (java.io.IOException e) { // nobody listens anymore
+                guide.stop();
+            }
+        });
+    }
+
+    @GET
+    @Path("/said/{id}")
+    @Produces("audio/wav")
+    public Response said(@PathParam("id") String id) throws Exception {
+        byte[] sound = voice.said(id);
+        if (sound == null) {
+            throw new NotFoundException();
+        }
+        return Response.ok(sound).header("Cache-Control", "no-store").build();
+    }
+
     private static Response kept(File file) {
         return Response.ok(file).header("Cache-Control", "max-age=86400").build();
     }
@@ -215,6 +287,9 @@ public class Library {
             for (String p : w[10].strip().split(" ")) {
                 names.putIfAbsent(p, w[1]);
             }
+        }
+        for (var m : space.missions().all) {
+            m.chapters().forEach(c -> c.photos().forEach(p -> names.putIfAbsent(p, m.name())));
         }
         var maps = all.putArray("maps");
         for (String line : Worlds.lines("maps.txt")) {

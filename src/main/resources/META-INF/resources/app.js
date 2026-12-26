@@ -24,7 +24,7 @@ const send = wish => { if (socket?.readyState === WebSocket.OPEN) socket.send(JS
 function connect() {
   socket = new WebSocket(`ws://${location.host}/space`)
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => { tale(story ? where() : -1, 20, playing); ask() } // the server may still be in the story of an older page
+  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); ask() } // the server may still be in the story of an older page
   socket.onmessage = e => typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data)
   socket.onclose = e => {
     endTour()
@@ -60,7 +60,7 @@ function arrive(bytes) {
 
 function hear(news) {
   if (!news.ready) { $('said').textContent = news.doing; setTimeout(ask, 400); return }
-  if (!started) { started = true; $('said').textContent = ''; begin(); watch() }
+  if (!started) { started = true; $('said').textContent = ''; begin(); watch(); status() }
   state = news.state
   $('day').textContent = state.day
   asteroids = news.rocks
@@ -143,6 +143,7 @@ async function begin() {
 async function visit(id, tour = false) {
   if (story) closeLife()
   if (!tour) endTour()
+  quiet()
   send({ go: id })
   hush()
   const mine = ++telling
@@ -206,7 +207,8 @@ $('closebig').onclick = () => $('big').close()
 // ---- the voice, and the tour
 
 const narrator = $('narrator')
-function hush() { narrator.pause(); narrator.onended = narrator.onerror = null; $('say').textContent = 'Listen'; softer(false) }
+const radio = $('radio')
+function hush() { radio.pause(); narrator.pause(); narrator.onended = narrator.onerror = null; $('say').textContent = 'Listen'; softer(false) }
 
 function tell(id, mine = ++telling) {
   hush()
@@ -243,7 +245,7 @@ $('tour').onclick = () => {
 const pressed = id => $(id).getAttribute('aria-pressed') === 'true'
 for (const id of ['voice', 'music', 'rocks', 'lines']) $(id).onclick = () => {
   const on = !pressed(id); $(id).setAttribute('aria-pressed', on)
-  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (story) resume(); else if (!on && stop < 0) { ++telling; hush() } }
+  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
   if (id === 'music') { $('music').textContent = on ? 'Music on' : 'Music off'; tune() }
 }
 function fast() { const v = +$('pace').value, p = PACES[Math.abs(v)]; $('fast').textContent = p[1] + (v < 0 ? ', backwards' : '') }
@@ -251,7 +253,7 @@ $('pace').oninput = () => { fast(); const v = +$('pace').value; send({ pace: Mat
 $('pace').onchange = () => $('pace').blur()
 $('now').onclick = () => send({ now: true })
 $('eclipse').onclick = async () => {
-  endTour(); hush(); ++telling
+  endTour(); hush(); quiet(); ++telling
   send({ eclipse: true })
   $('said').textContent = 'Look for the dark spot: the shadow of the Moon crosses the Earth'
   setTimeout(() => { if (stop < 0) $('said').textContent = '' }, 28000)
@@ -276,11 +278,97 @@ $('search').onsubmit = e => { e.preventDefault(); $('found').querySelector('butt
 $('search').onkeydown = e => { if (e.key === 'Escape') $('found').hidden = true }
 document.addEventListener('pointerdown', e => { if (!$('search').contains(e.target)) $('found').hidden = true })
 
+// ---- questions
+
+const IDEAS = ['Which moon has volcanoes?', 'How far is Voyager 1 now?', 'Could we breathe on Mars?', 'Why does Saturn have rings?', 'Will the Sun explode?', 'What is the coldest planet?', 'How did the Moon begin?', 'Is there life out there?']
+let guide = { state: 'NONE' }, asking = null, queue = []
+
+async function status() {
+  const was = guide.state
+  try { guide = await (await fetch('/api/guide')).json() } catch { return }
+  $('question').placeholder = guide.state === 'LOADING' ? 'The language model is waking up' : 'Ask the narrator: Which moon has volcanoes?'
+  $('question').disabled = $('ask').disabled = guide.state === 'LOADING'
+  $('choose').textContent = guide.state === 'READY' ? 'Model' : guide.state === 'LOADING' ? 'Loading' : 'Choose a model'
+  if (guide.state === 'READY' && was !== 'READY') { models(false); if (was === 'LOADING' && wanted) question(wanted) }
+  if (guide.state === 'FAILED' && was === 'LOADING') { $('trouble').textContent = `The model did not start: ${guide.problem}.`; models(true) }
+  if (guide.state === 'LOADING') setTimeout(status, 700)
+}
+let wanted = '' // a question from before the model was there
+
+$('model').value = localStorage.getItem('model') ?? ''
+$('models').onsubmit = async e => {
+  e.preventDefault()
+  const path = $('model').value.trim()
+  localStorage.setItem('model', path); $('trouble').textContent = ''
+  await fetch('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
+  models(false); guide = { state: 'LOADING' }; status()
+}
+/** Shows or hides which models there are. */
+function models(show) { $('models').hidden = !show; $('choose').setAttribute('aria-expanded', show); if (show) { $('ideas').hidden = true; quiet() } }
+$('choose').onclick = () => { if (guide.state !== 'LOADING') models($('models').hidden) }
+$('closemodels').onclick = () => models(false)
+$('ideas').replaceChildren(...IDEAS.map(t => el('button', t, { type: 'button', onclick: () => question(t) })))
+$('question').onfocus = () => { $('ideas').hidden = !$('answer').hidden || !$('models').hidden }
+document.addEventListener('pointerdown', e => { if (!$('questions').contains(e.target)) $('ideas').hidden = true })
+$('questions').onkeydown = e => { if (e.key === 'Escape') { $('ideas').hidden = true; $('question').blur() } }
+$('questions').onsubmit = e => { e.preventDefault(); const q = $('question').value.trim(); if (q) question(q) }
+$('closeanswer').onclick = () => { ++telling; hush(); quiet() }
+
+/** Forgets the answer. */
+function quiet() { asking?.abort(); asking = null; queue = []; $('answer').hidden = true }
+
+/** Shows each sentence when it is written, and speaks one after the other. */
+async function question(text) {
+  $('ideas').hidden = true; $('question').value = ''
+  if (guide.state !== 'READY') { wanted = text; $('question').value = text; models(guide.state !== 'LOADING'); $('model').focus(); return }
+  wanted = ''; models(false)
+  if (stop >= 0) endTour()
+  hush(); quiet()
+  const mine = ++telling, mouth = asking = new AbortController()
+  $('said').textContent = ''; $('answer').hidden = false; $('asked').textContent = text; $('basis').replaceChildren()
+  $('words').className = ''; $('words').textContent = '…'
+  let first = true
+  const line = news => {
+    if (mine !== telling) return
+    if (news.trouble) { $('words').className = 'bad'; $('words').textContent = news.trouble }
+    if (news.text) {
+      $('words').textContent = first ? news.text : `${$('words').textContent} ${news.text}`; first = false
+      if (pressed('voice')) { queue.push(news.voice); if (queue.length === 1) speak(mine) }
+    }
+    if (news.facts) basis(news.facts)
+    if (news.world) { send({ go: news.world }); fetch(`/api/world/${encodeURIComponent(news.world)}`).then(r => r.ok ? r.json() : null).then(w => { if (w && mine === telling) show(w) }) }
+  }
+  try {
+    const reply = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: mouth.signal })
+    const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader()
+    for (let rest = ''; ;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const lines = (rest + value).split('\n'); rest = lines.pop()
+      for (const l of lines) line(JSON.parse(l))
+    }
+  } catch (e) { if (e.name !== 'AbortError') line({ trouble: 'The connection broke. Ask again.' }) }
+}
+
+/** Says the sentence at the head of the queue, then the next one. */
+function speak(mine) {
+  const on = () => { if (mine !== telling) return; queue.shift(); if (queue.length) speak(mine); else softer(false) }
+  narrator.onended = on; narrator.onerror = on; narrator.onplaying = () => softer(true)
+  narrator.src = `/api/said/${queue[0]}`
+  narrator.play().catch(e => { if (mine === telling && e.name === 'NotAllowedError') queue = [] })
+}
+
+/** What the answer is based on. */
+function basis(facts) {
+  const text = el('p', '', { hidden: true })
+  $('basis').replaceChildren(el('span', 'The narrator looked at'), ...facts.map(f => el('button', f.from, { type: 'button', onclick: () => { const same = !text.hidden && text.textContent === f.text; text.textContent = f.text; text.hidden = same } })), text)
+}
+
 // ---- the life of the Sun
 
 const HEAVY = 12 // the chapter where another Sun begins
 let sun = null, trips = null // the life of the Sun, and the missions
-let story = null, playing = false, mine4 = 0, dragging = false
+let story = null, playing = false, mine4 = 0, dragging = false, lasting = 20, shows = 0 // shows: the chapter on the page, which the picture may not have reached yet
 
 async function openLife(at) {
   endTour(); ++telling; hush()
@@ -291,12 +379,12 @@ async function openLife(at) {
 
 /** Begins one of the stories: the life of the Sun, or a mission. */
 function open(what, at) {
-  story = what
+  story = what; quiet()
   for (const b of buttons.values()) b.remove()
   buttons.clear()
   $('map').hidden = $('maptext').hidden = !!story.id; $('shot').hidden = true
   $('now4').replaceChildren(); $('age').textContent = $('stage').textContent = ''
-  document.body.classList.add('life')
+  document.body.classList.add('life'); document.body.classList.toggle('apollo', !!story.id?.startsWith('apollo'))
   for (const id of ['chapters', 'play', 'star']) $(id).hidden = false
   $('line').replaceChildren(...story.chapters.map(c => { const d = el('div', null, { title: c.title }); d.append(el('i')); return d }))
   $('line').setAttribute('aria-valuemax', story.chapters.length)
@@ -307,7 +395,7 @@ function open(what, at) {
 function closeLife(tell = false) {
   story = null; playing = false; ++mine4
   hush()
-  document.body.classList.remove('life')
+  document.body.classList.remove('life', 'apollo')
   for (const id of ['chapters', 'play', 'star']) $(id).hidden = true
   $('said').textContent = ''
   for (const b of buttons.values()) b.remove()
@@ -317,16 +405,16 @@ function closeLife(tell = false) {
 }
 
 /** Asks for a moment of the story. */
-const tale = (life, lasts, play) => send({ life, lasts, play, ...(story?.id && { mission: story.id }) })
+const tale = (life, lasts, play) => { lasting = lasts; send({ life, lasts, play, ...(story?.id && { mission: story.id }) }) }
 const which = at => story.id ? 3 : at < HEAVY ? 1 : 2
 const last = n => n === story.chapters.length - 1 || !story.id && n === HEAVY - 1
 
 const modes = n => [...$('modes').children].forEach((b, i) => b.setAttribute('aria-current', i === n))
 
-/** Tells a chapter from its beginning. The picture takes as long as the voice. */
-function chapter(n) {
+/** Tells a chapter from its beginning. The picture takes as long as the voice. @param u where to begin, if we hear the radio */
+function chapter(n, u = 0) {
   const c = story.chapters[n], mine = ++mine4
-  playing = true
+  playing = true; shows = n
   $('pause').textContent = 'Pause'
   $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text
   modes(which(n)); photo(c)
@@ -335,6 +423,7 @@ function chapter(n) {
   const after = story.chapters[n + 1]
   const go = seconds => tale(n, seconds, true)
   const done = () => { if (mine !== mine4 || !playing) return; if (last(n)) finish(n); else chapter(n + 1) }
+  if (c.radio) { landing(n, u, mine, done); return }
   if (!pressed('voice')) { go(guess); silent(mine, guess, done); return }
   go(guess)
   narrator.src = `/api/voice/${c.id}`
@@ -344,6 +433,30 @@ function chapter(n) {
   narrator.onerror = () => { if (mine === mine4) silent(mine, guess, done) }
   narrator.play().catch(e => { if (mine === mine4 && e.name === 'NotAllowedError') silent(mine, guess, done) })
   if (after) fetch(`/api/voice/${after.id}`).catch(() => {}) // so that it is ready
+}
+
+/** The way down to the Moon takes as long as it did. Instead of the narrator we hear the crew and Houston. */
+function landing(n, u, mine, done) {
+  const c = story.chapters[n]
+  $('said').textContent = ''
+  tale(n + u, c.seconds, true); silent(mine, c.seconds, done)
+  const next = story.chapters[n + 1]
+  if (next) fetch(`/api/voice/${next.id}`).catch(() => {})
+  if (!pressed('voice')) return
+  const from = `/api/radio/${story.id}`
+  if (!radio.src.endsWith(from)) radio.src = from
+  radio.volume = 1
+  radio.onplaying = () => softer(true)
+  radio.onerror = () => { radio.removeAttribute('src') } // the words are still there
+  radio.play().catch(() => {})
+}
+
+/** Keeps the radio at the same second as the picture, and writes down who speaks. */
+function listen(t, c) {
+  const at = c.heard + t.u * c.seconds
+  if (!radio.paused && radio.readyState > 0 && Math.abs(radio.currentTime - at) > .4) radio.currentTime = at
+  const words = t.down?.words ? `${t.down.who}: ${t.down.words}` : ''
+  if ($('said').textContent !== words) $('said').textContent = words
 }
 
 /** The last picture stays. */
@@ -365,8 +478,9 @@ function halt() {
   $('pause').textContent = 'Play'
   tale(where(), 20, false)
 }
-const resume = () => { if (story && playing) chapter(Math.floor(where())) }
-$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (story.id || where() < HEAVY ? 0 : HEAVY) : Math.floor(where()))
+const part = () => story.chapters[Math.floor(where())]?.radio ? where() % 1 : 0
+const resume = () => { if (story && playing) chapter(Math.floor(where()), part()) }
+$('pause').onclick = () => playing ? halt() : chapter($('pause').textContent === 'Again' ? (story.id || where() < HEAVY ? 0 : HEAVY) : Math.floor(where()), $('pause').textContent === 'Again' ? 0 : part())
 $('back').onclick = () => chapter(Math.max(0, Math.floor(where()) - (where() % 1 > .25 ? 0 : 1)))
 $('on').onclick = () => chapter(Math.min(story.chapters.length - 1, Math.floor(where()) + 1))
 
@@ -374,7 +488,7 @@ function drag(e) {
   const box = $('line').getBoundingClientRect(), n = story.chapters.length
   const at = Math.min(n - .001, Math.max(0, (e.clientX - box.left) / box.width * n))
   if (playing) halt()
-  const c = story.chapters[Math.floor(at)]
+  const c = story.chapters[shows = Math.floor(at)]
   $('title').textContent = c.title; $('when').textContent = c.when; $('said').textContent = c.text; $('pause').textContent = 'Play'
   modes(which(at)); photo(c)
   tale(at, 20, false)
@@ -407,15 +521,16 @@ async function choose() {
 document.addEventListener('pointerdown', e => { if (!$('missions').contains(e.target) && !$('modes').contains(e.target)) menu(false) })
 document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false) })
 
-/** What was seen in this chapter. */
-function photo(c) {
-  const p = c.photo, b = $('shot')
+/** What was seen in this chapter, one photo after the other. */
+function photo(c, u = 0) {
+  const all = c.photos ?? [], p = all[Math.min(all.length - 1, Math.floor(u * all.length))], b = $('shot')
   if (b.dataset.id === (p?.id ?? '') && !b.hidden) return
   b.hidden = !p; b.dataset.id = p?.id ?? ''
   if (!p) return
   Object.assign(b.querySelector('img'), { src: `/api/photo/${encodeURIComponent(p.id)}`, alt: p.title })
   b.querySelector('img').onerror = () => { b.hidden = true }
-  b.querySelector('small').textContent = `${p.title}. ${p.credit}`
+  b.querySelector('small').textContent = `${p.title.replace(/^Apollo \d+ Mission image *- */, '')}. ${p.credit}`
+  for (const q of all) if (q !== p) new Image().src = `/api/photo/${encodeURIComponent(q.id)}`
   b.onclick = () => enlarge(p)
 }
 
@@ -424,8 +539,16 @@ function track(t) {
   $('age').textContent = state.day.split(',')[0]; $('stage').textContent = `${story.name}, ${story.who}`
   const light = t.earth * 499.00478, time = light < 100 ? `${number(light, light < 1 ? 2 : 1)} seconds` : light < 6000 ? `${number(light / 60)} minutes` : `${number(light / 3600, 1)} hours`
   const facts = [['From the Sun', far(t.sun * 149597870.7)], ['From the Earth', far(t.earth * 149597870.7)], ['Radio signal needs', time]]
-  if (t.past) facts.push([`Above ${t.past.replace('Comet ', '')}`, far(t.height)])
-  facts.push([t.past ? `Speed past ${t.past.replace('Comet ', '')}` : 'Speed past the Sun', t.speed < .01 ? `${number(t.speed * 1e5)} cm/s` : `${number(t.speed * 3600)} km/h`])
+  if (t.mission.startsWith('apollo')) {
+    const d = t.down, m = n => `${number(n, n < 20 ? 1 : 0)} m`
+    if (d && d.t < 30) {
+      const s = Math.max(0, Math.ceil(-d.t))
+      $('age').textContent = d.t < 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to touchdown` : 'On the Moon'
+      $('stage').textContent = `${story.name}, mission clock ${d.clock}`
+      facts.splice(0, 3, ['Above the ground', d.high > 5000 ? `${number(d.high / 1000, 1)} km` : `${m(d.high)}, ${number(d.high / .3048)} feet`], ['Still to go', d.way > 5000 ? `${number(d.way / 1000)} km` : m(d.way)], ['Comes down with', `${number(Math.abs(d.falls * 3.6), 1)} km/h`], ['Flies forward with', `${number(Math.abs(d.flies * 3.6), d.flies < 9 ? 1 : 0)} km/h`])
+    } else if (d) facts.splice(0, 1, ['On the Moon for', `${number(d.t / 3600, 1)} hours`])
+  } else if (t.past) facts.push([`Above ${t.past.replace('Comet ', '')}`, far(t.height)])
+  if (!t.mission.startsWith('apollo')) facts.push([t.past ? `Speed past ${t.past.replace('Comet ', '')}` : 'Speed past the Sun', t.speed < .01 ? `${number(t.speed * 1e5)} cm/s` : `${number(t.speed * 3600)} km/h`])
   $('now4').replaceChildren(...facts.map(([a, b]) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); return d }))
 }
 
@@ -435,7 +558,14 @@ function follow() {
   if (!s || !!story.id !== !!state.trip) return
   ;[...$('line').children].forEach((d, i) => { d.firstChild.style.width = `${100 * Math.min(1, Math.max(0, s.chapter + s.u - i))}%` })
   $('line').setAttribute('aria-valuenow', (s.chapter + s.u).toFixed(1))
-  if (state.trip) { track(s); return }
+  if (state.trip) {
+    const c = story.chapters[s.chapter]
+    track(s)
+    if (s.chapter !== shows) return
+    if (c.photos.length > 1) photo(c, s.u)
+    if (c.radio && (playing || s.down?.words)) listen(s, c)
+    return
+  }
   $('age').textContent = s.age; $('stage').textContent = s.stage
   const gone = s.chapter === 0 && s.u < .6, dead = s.radius < .001
   const many = n => n >= 1e6 ? `${number(n / 1e6)} million` : n < 1e-4 ? 'almost 0' : good(n)
@@ -507,7 +637,7 @@ for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () 
 
 // ---- under the hood
 
-const STEPS = { paint: ['Worlds and light', '#ffc46b'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const STEPS = { paint: ['Worlds and light', '#ffc46b'], ground: ['Ground of the Moon', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
 const curve = []
 let looked = performance.now()
 
@@ -545,6 +675,7 @@ function engine(t) {
   rows('stack', [
     ['Java on the GPU', `TornadoVM ${t.versions.tornadovm}, ${t.gpu.backend[0] + t.gpu.backend.slice(1).toLowerCase().replace('ptx', 'PTX')}`],
     ['Kernels', `${Object.keys(t.steps).length} for each picture`],
+    ['Answers', guide.state === 'READY' ? `${guide.model.replace(/(-UD)?-I?Q\d.*$/, '')} in jitLLM ${t.versions.jitllm}` : guide.state === 'LOADING' ? 'jitLLM is loading a model' : 'jitLLM, needs a model'],
     ['Voice', `Kokoro in jinfer ${t.versions.jinfer}, CPU`],
     t.voice.busy ? ['', 'Speaking a new story now'] : t.voice.last && ['', t.voice.last],
     ['Music', t.music || 'made with TornadoVM'],

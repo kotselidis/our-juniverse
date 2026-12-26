@@ -39,6 +39,29 @@ final class Planets {
             "earth", new double[] {0, 90, 190.147, 360.9856235}, "mars", new double[] {317.68143, 52.88650, 176.630, 350.89198226}, "jupiter", new double[] {268.056595, 64.495303, 284.95, 870.5360000}, "saturn", new double[] {40.589, 83.537, 38.90, 810.7939024},
             "uranus", new double[] {257.311, -15.175, 203.81, -501.1600928}, "neptune", new double[] {299.36, 43.46, 249.978, 541.1397757}, "pluto", new double[] {132.993, -6.163, 302.695, 56.3625225});
 
+    private static final double[] WAVES = {125.045, -0.0529921, 250.089, -0.1059842, 260.008, 13.0120009, 176.625, 13.3407154, 357.529, 0.9856003, 311.589, 26.4057084, 134.963, 13.0649930, 276.617, 0.3287146, 34.226, 1.7484877, 15.134, -0.1589763, 119.743, 0.0036096, 239.961, 0.1643573, 25.053, 12.9590088};
+    private static final double[] RA = {-3.8787, -0.1204, 0.0700, -0.0172, 0, 0.0072, 0, 0, 0, -0.0052, 0, 0, 0.0043};
+    private static final double[] DEC = {1.5419, 0.0239, -0.0278, 0.0068, 0, -0.0029, 0.0009, 0, 0, 0.0008, 0, 0, -0.0009};
+    private static final double[] TURN = {3.5610, 0.1208, -0.0642, 0.0158, 0.0252, -0.0066, -0.0047, -0.0046, 0.0028, 0.0052, 0.0040, 0.0019, -0.0044};
+
+    /** Where longitude 0, longitude 90 east and the north pole of the Moon are, as the astronomical union defines them. It rocks a little, so we see more than half of it. */
+    static double[][] face(double jd) {
+        double d = jd - Orbit.J2000, t = d / 36525, ra = 269.9949 + 0.0031 * t, dec = 66.5392 + 0.0130 * t, w = 38.3213 + 13.17635815 * d - 1.4e-12 * d * d;
+        for (int i = 0; i < 13; i++) {
+            double e = Math.toRadians(WAVES[2 * i] + WAVES[2 * i + 1] * d);
+            ra += RA[i] * Math.sin(e);
+            dec += DEC[i] * Math.cos(e);
+            w += TURN[i] * Math.sin(e);
+        }
+        double[][] plane = Orbit.plane(ra, dec);
+        double a = Math.toRadians(w % 360);
+        var x = new double[3];
+        for (int k = 0; k < 3; k++) {
+            x[k] = plane[0][k] * Math.cos(a) + plane[1][k] * Math.sin(a);
+        }
+        return new double[][] {x, Orbit.cross(plane[2], x), plane[2]};
+    }
+
     /** @param planet 0 for Mercury to 7 for Neptune. For the Earth this is the balance point of Earth and Moon. */
     static Orbit orbit(int planet, double jd) {
         double t = (jd - Orbit.J2000) / 36525;

@@ -51,7 +51,14 @@ public class Voice {
     private final Map<String, Speech> speeches = speeches();
     private Kokoro speech;
     private Kokoro.State state;
-    private Map<Integer, Integer> sounds;
+    private Map<Integer, Integer> tokens;
+    private Sounds sounds;
+    private final Map<String, java.util.concurrent.Future<byte[]>> said = new java.util.LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, java.util.concurrent.Future<byte[]>> eldest) {
+            return size() > 24;
+        }
+    };
     private volatile Work work = new Work("", 0, false);
 
     static Map<String, Speech> speeches() {
@@ -97,7 +104,7 @@ public class Voice {
                 music.get("life");
                 for (String file : List.of("life.txt", "stories.txt", "missions.txt")) {
                     for (String line : Worlds.lines(file)) {
-                        if (!line.startsWith("*")) {
+                        if (!line.startsWith("*") && !line.contains("|land ")) { // there we hear the radio
                             story(line.substring(0, line.indexOf('|')));
                         }
                     }
@@ -108,7 +115,38 @@ public class Voice {
         });
     }
 
+    /** Begins to say something new. @return the name under which {@link #said} has it */
+    String prepare(String text) {
+        String id = java.util.UUID.randomUUID().toString();
+        var sound = thread.submit(() -> {
+            if (sounds == null) {
+                sounds = new Sounds();
+            }
+            return say("answer", sounds.breaths(text));
+        });
+        synchronized (said) {
+            said.put(id, sound);
+        }
+        return id;
+    }
+
+    /** @return a WAV file, or null if it is long gone */
+    byte[] said(String id) throws Exception {
+        java.util.concurrent.Future<byte[]> sound;
+        synchronized (said) {
+            sound = said.get(id);
+        }
+        return sound == null ? null : sound.get();
+    }
+
     private Path speak(String id, Speech said, Path to) throws Exception {
+        byte[] wav = say(id, said.breaths);
+        var part = Files.createTempFile(to.getParent(), "voice", ".part");
+        Files.write(part, wav);
+        return Files.move(part, to, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private byte[] say(String id, List<String> breaths) throws Exception {
         work = new Work("", work.faster, true);
         try {
             if (speech == null) {
@@ -122,28 +160,26 @@ public class Voice {
                 var soft = Files.write(space.store().path("voice/soft.gguf"), blend(voices.get(0), voices.get(1)));
                 speech = Kokoro.load(model, soft, Arena.ofAuto());
                 state = speech.newState();
-                sounds = new HashMap<>();
-                String[] tokens = speech.configuration().tokens();
-                for (int i = 0; i < tokens.length; i++) {
-                    if (tokens[i] != null && !tokens[i].isEmpty()) {
-                        sounds.put(tokens[i].codePointAt(0), i);
+                tokens = new HashMap<>();
+                String[] all = speech.configuration().tokens();
+                for (int i = 0; i < all.length; i++) {
+                    if (all[i] != null && !all[i].isEmpty()) {
+                        tokens.put(all[i].codePointAt(0), i);
                     }
                 }
             }
             long begin = System.nanoTime();
             var parts = new ArrayList<float[]>();
             int rate = speech.configuration().sampleRate();
-            for (String breath : said.breaths) {
-                parts.add(soften(speech.synthesize(state, breath.codePoints().filter(sounds::containsKey).map(sounds::get).toArray(), SPEED, 0), rate));
+            for (String breath : breaths) {
+                parts.add(soften(speech.synthesize(state, breath.codePoints().filter(tokens::containsKey).map(tokens::get).toArray(), SPEED, 0), rate));
                 parts.add(new float[(int) (rate * PAUSE)]);
             }
             byte[] wav = wav(parts, rate);
             double lasts = (wav.length - 44) / 2.0 / rate, took = (System.nanoTime() - begin) / 1e9;
             work = new Work("%.0f s of speech in %.1f s".formatted(lasts, took), lasts / took, false);
             LOG.infof("%s: %s on the CPU", id, work.last);
-            var part = Files.createTempFile(to.getParent(), "voice", ".part");
-            Files.write(part, wav);
-            return Files.move(part, to, StandardCopyOption.REPLACE_EXISTING);
+            return wav;
         } finally {
             if (work.busy) {
                 work = new Work("", 0, false);

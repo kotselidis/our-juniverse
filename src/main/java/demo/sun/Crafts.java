@@ -89,6 +89,27 @@ final class Crafts {
         return t[k] + (t[3 + k] + t[6 + k]) / 3;
     }
 
+    private static void order(float[][] parts, int from, int to, int side) {
+        Arrays.sort(parts, from, to, Comparator.comparingDouble(t -> middle(t, side)));
+    }
+
+    private static float[] empty() {
+        return new float[] {1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f};
+    }
+
+    private static void grow(float[] box, float[] t) {
+        for (int k = 0; k < 3; k++) {
+            float a = t[k], b = a + t[3 + k], c = a + t[6 + k];
+            box[k] = Math.min(box[k], Math.min(a, Math.min(b, c)));
+            box[3 + k] = Math.max(box[3 + k], Math.max(a, Math.max(b, c)));
+        }
+    }
+
+    private static float surface(float[] b) {
+        float x = b[3] - b[0], y = b[4] - b[1], z = b[5] - b[2];
+        return x * y + y * z + z * x;
+    }
+
     /** Writes the box around some triangles, then the boxes in it. */
     private void sort(float[][] parts, int from, int to) {
         var box = new float[] {1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f, 0, 0};
@@ -104,10 +125,29 @@ final class Crafts {
             box[7] = sorted.size() * 8 + to - from;
             sorted.addAll(Arrays.asList(parts).subList(from, to));
         } else {
-            int longest = box[3] - box[0] > box[4] - box[1] ? 0 : 1;
-            int side = box[5] - box[2] > box[3 + longest] - box[longest] ? 2 : longest;
-            Arrays.sort(parts, from, to, Comparator.comparingDouble(t -> middle(t, side)));
-            int half = (from + to) >>> 1;
+            // cut where the two halves have the least surface, because then the fewest rays meet both
+            int side = 0, half = (from + to) >>> 1;
+            float least = Float.MAX_VALUE;
+            for (int k = 0; k < 3; k++) {
+                order(parts, from, to, k);
+                var after = new float[to - from];
+                float[] b = empty();
+                for (int i = to - 1; i > from; i--) {
+                    grow(b, parts[i]);
+                    after[i - from] = surface(b) * (to - i);
+                }
+                b = empty();
+                for (int i = from + 1; i < to; i++) {
+                    grow(b, parts[i - 1]);
+                    float cost = surface(b) * (i - from) + after[i - from];
+                    if (cost < least) {
+                        least = cost;
+                        side = k;
+                        half = i;
+                    }
+                }
+            }
+            order(parts, from, to, side);
             sort(parts, from, half);
             sort(parts, half, to);
         }

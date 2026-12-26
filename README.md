@@ -8,12 +8,24 @@ Then watch the whole life of the Sun in 12 chapters, from a cold cloud to a red 
 
 Or travel with seven spacecraft, from Voyager to Parker Solar Probe, along the paths they really flew.
 
+Land on the Moon with all six Apollo missions, in real time, over the real ground, with the voices from the radio and the photos that the crews took.
+
+And ask the narrator your own questions. A language model on your computer answers from the facts of NASA and JPL, and she speaks the answer.
+
+[**Watch the highlights in 30 seconds**](media/highlights.mp4)
+
 ![The solar system tonight, with 1.6 million asteroids](media/tonight.jpg)
 
 | | |
 |---|---|
 | ![Saturn, with its facts and story](media/saturn.jpg) | ![The Earth beside the red giant](media/giant.jpg) |
 | ![Voyager 2 over Neptune in 1989](media/voyager.jpg) | ![New Horizons on its way to Pluto in 2015](media/pluto.jpg) |
+
+![Apollo 11, half a minute before the landing](media/landing.jpg)
+
+| | |
+|---|---|
+| ![Apollo 17 comes down between the mountains](media/valley.jpg) | ![The narrator answers a question](media/question.jpg) |
 
 ![A supernova, if the Sun were twenty times heavier](media/supernova.jpg)
 
@@ -27,11 +39,40 @@ With [JBang](https://www.jbang.dev), without cloning anything:
 jbang juniverse@kotselidis/our-juniverse
 ```
 
-When it is ready, the terminal says so: open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
+When it is ready, the terminal says so: open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The recordings of the Moon landings, 2 to 16 MB each, are fetched when you first watch one. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
 
 JBang fetches JDK 25 if you do not have it, and TornadoVM comes from Maven Central.
 
-In a clone of this repository, `./run.sh` builds with Maven instead, and runs the tests. `PORT` changes the port, `STORE` the folder of the downloads, and `GPU_MEMORY` how much memory the GPU may use at most (4GB).
+In a clone of this repository, `./run.sh` builds with Maven instead, and runs the tests. `PORT` changes the port, `STORE` the folder of the downloads, and `GPU_MEMORY` how much memory the GPU may use at most (20GB, most of it only for a language model).
+
+## Ask the narrator
+
+For answers you need a language model, as a GGUF file on your computer. Everything else works without one. Download one of these:
+
+| Model | Size | First words after | |
+|---|---|---|---|
+| [**Qwen3 4B**](https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf) | 2.5 GB | 1 to 3 seconds | Start with this one. Short and careful answers. |
+| [Gemma 4 E2B](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q8_0.gguf) | 5 GB | 1 to 2 seconds | The quickest, and it tells a little more. |
+| [Llama 3.2 3B](https://huggingface.co/mukel/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_0.gguf) | 1.8 GB | 1 to 2 seconds | The smallest download, with very short answers. |
+| [Qwen4 35B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS) | 32 GB | 10 to 20 seconds | The best storyteller. Needs 48 GB of memory. Two files: keep them in one folder, and point to the first. |
+
+Measured on an Apple M4 Pro with 48 GB. Smaller models are not a good idea: Qwen3 0.6B said that the Sun will explode.
+
+Then click **Choose a model** in the page and paste the path of the file. You can change the model there at any time. Or give the path at the start:
+
+```bash
+MODEL=~/Downloads/Qwen3-4B-Q4_K_M.gguf jbang juniverse@kotselidis/our-juniverse
+```
+
+Things to ask:
+
+- Which moon has volcanoes? And how big is it?
+- If I weigh 30 kg on Earth, how much is it on Mars?
+- How far away is Voyager 1 now?
+- What went wrong with Apollo 12?
+- Will the Sun explode?
+
+Below each answer you see which facts the model was given. It can still make mistakes.
 
 ## What you can do
 
@@ -41,6 +82,8 @@ In a clone of this repository, `./run.sh` builds with Maven instead, and runs th
 - **Time**: stand still, real time, or up to a year in a second, in both directions.
 - **Next solar eclipse**: see the shadow of the Moon cross the Earth.
 - **The life of the Sun**, and **If it were 20 times heavier**: a told story with 16 chapters. Drag along the line to go to any moment. A diagram shows how hot and how bright the star is.
+- **The Moon landings**: Apollo 11, 12, 14, 15, 16 and 17, each in five chapters. The last minutes run in real time with the radio, and the panel shows the height, the speed and the way still to go.
+- **Ask the narrator**: type a question about the solar system.
 - **Space missions**: Voyager 1 and 2, Cassini, New Horizons, Rosetta, Juno and Parker Solar Probe, told in 33 chapters. The panel shows how far away the craft is, how fast it flies, and how long a radio signal needs.
 - **Music**: made by the program itself. Each planet rings a bell when it has gone around the Sun once.
 - **Under the hood**, at the top right: the load of the GPU, the time of each kernel, and what the JVM does, measured while you watch.
@@ -53,6 +96,8 @@ In a clone of this repository, `./run.sh` builds with Maven instead, and runs th
 | **Calculated** | Positions, sunlight, shadows and eclipses. The planets are within about 0.2 degrees of JPL Horizons between 2000 and 2030, and eclipses come within minutes of NASA's times. The moons were fitted to Horizons from 1990 to 2049: 406 of 460 are typically within 5 degrees there, and for five small ones the place is only a guess. Long before or after, moons and asteroids drift away from their true places. |
 | **The life of the Sun** | Age, width, brightness, heat and mass come from the [MIST](https://mist.science) star models. Planets move outward as the Sun loses weight, and are gone once it has reached them. Other models differ, for example in whether the Earth escapes. |
 | **Space missions** | The paths come from JPL Horizons, the 3D models from NASA, at their real size. Close to a planet, a path is kept as seen from there, so heights and times are right. Moons may be off by some degrees, and how a craft was turned is mostly a guess. |
+| **The Moon landings** | The ground comes from the Lunar Reconnaissance Orbiter: half a meter for each point beside the lander, coarser farther away. The Sun stands as high as it did, within 0.2 degrees. Heights are those that the crews read out, with a smooth curve between them. The way to go, how the lander leaned, the dust and the smallest craters are put together by us. Some photos from orbit were taken in the afternoon, so their light was turned around. In the bright day of the Moon, nobody could have seen the stars. |
+| **Answers** | Written by a language model from the facts in this program, and nothing from the internet. |
 | **Drawn by us** | The cloud, the disk, the nebula, the supernova and the molten Earth, which are likenesses and not simulations. The colors of Saturn, Uranus and Neptune, the fine lines in Saturn's rings, the boiling of the Sun, and worlds without a map, which are plain balls. Far worlds get as much light as near ones. |
 
 The Sun will not explode as a supernova: it is too light. It will become a red giant, and then a white dwarf.
@@ -65,6 +110,8 @@ The Sun will not explode as a supernova: it is too light. It will become a red g
 - [Voice.java](src/main/java/demo/sun/Voice.java): the narrator, Kokoro, a speech network with 82 million parameters, in jinfer on the CPU. The voice is a blend of two of Kokoro's voices, Heart and Nicole. How the stories sound is written down in `speech.txt`, so you need no pronunciation program. After a change of a story, run `scripts/speak.py`.
 - [Star.java](src/main/java/demo/sun/Star.java), [Life.java](src/main/java/demo/sun/Life.java): the lives of both stars, and the scenes of the story.
 - [Flight.java](src/main/java/demo/sun/Flight.java), [Crafts.java](src/main/java/demo/sun/Crafts.java), [Missions.java](src/main/java/demo/sun/Missions.java): the spacecraft. They are ray traced on the GPU, with shadows.
+- [Landing.java](src/main/java/demo/sun/Landing.java), [Sites.java](src/main/java/demo/sun/Sites.java): how the landers came down, and the ground below them. The GPU follows a ray for every pixel over the measured hills, and another one to the Sun for the shadows.
+- [Guide.java](src/main/java/demo/sun/Guide.java), [Facts.java](src/main/java/demo/sun/Facts.java): the answers. The facts that fit best go to the model, which runs on the GPU with jitLLM. [Sounds.java](src/main/java/demo/sun/Sounds.java) turns the answer into sounds for the voice.
 - [Music.java](src/main/java/demo/sun/Music.java): three minutes of music, added up on the GPU.
 - [Engine.java](src/main/java/demo/sun/Engine.java): the measurements for the panel.
 - `scripts/`: how the tables in `src/main/resources/data` were made.

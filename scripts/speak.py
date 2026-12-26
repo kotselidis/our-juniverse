@@ -10,13 +10,15 @@ from misaki import en
 
 DATA = Path(__file__).parent.parent / "src/main/resources/data"
 # names that are not in the dictionary
-NAMES = {"Cassini": "kəsˈini", "Huygens": "hˈIɡənz", "Halley": "hˈæli", "Herschel": "hˈɜɹʃəl", "Bennu": "bˈɛnu", "Chasma": "kˈæzmə", "Haumea": "hWmˈAə", "Makemake": "mˌɑkAmˈɑkA", "Arrokoth": "ˈæɹəkˌɑθ", "Philae": "fˈIli"}
+NAMES = {"Cassini": "kəsˈini", "Huygens": "hˈIɡənz", "Halley": "hˈæli", "Herschel": "hˈɜɹʃəl", "Bennu": "bˈɛnu", "Chasma": "kˈæzmə", "Haumea": "hWmˈAə", "Makemake": "mˌɑkAmˈɑkA", "Arrokoth": "ˈæɹəkˌɑθ", "Philae": "fˈIli",
+         "Neil": "nˈil", "Armstrong": "ˈɑɹmstɹˌɔŋ", "Conrad": "kˈɑnɹæd", "Gordon": "ɡˈɔɹdᵊn", "Shepard": "ʃˈɛpəɹd", "Fra Mauro": "fɹˈɑ mˈWɹO", "Irwin": "ˈɜɹwɪn", "Hadley": "hˈædli", "Mattingly": "mˈæTɪŋli",
+         "Cernan": "sˈɜɹnən", "Ronald": "ɹˈɑnᵊld", "Evans": "ˈɛvənz", "Schmitt": "ʃmˈɪt"}
 
 g2p = en.G2P(trf=False, british=False, fallback=None)
 out = ["# id | checksum of the text | how it sounds, one breath after the other"]
 for file in ("stories.txt", "life.txt", "missions.txt"):
     for line in (DATA / file).read_text().splitlines():
-        if not line or line[0] in "#*":
+        if not line or line[0] in "#*" or "|land " in line:  # there we hear the radio
             continue
         parts = line.split("|")
         text = parts[-1].strip()

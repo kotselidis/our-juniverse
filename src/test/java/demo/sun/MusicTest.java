@@ -14,8 +14,11 @@ class MusicTest {
     @Test
     void everyStoryIsWrittenDownAsItIsNow() throws Exception {
         var speeches = Voice.speeches();
-        for (String file : new String[] {"stories.txt", "life.txt"}) {
+        for (String file : new String[] {"stories.txt", "life.txt", "missions.txt"}) {
             for (String line : Worlds.lines(file)) {
+                if (line.startsWith("*") || line.contains("|land ")) {
+                    continue; // there we hear the radio
+                }
                 String id = line.substring(0, line.indexOf('|'));
                 var sum = new CRC32();
                 sum.update(line.substring(line.lastIndexOf('|') + 1).strip().getBytes("UTF-8"));

@@ -27,8 +27,9 @@ def photo(id):
     files = [i['href'].replace('http:', 'https:').replace(' ', '%20') for i in json.loads(get('https://images-api.nasa.gov/asset/' + urllib.parse.quote(id)))['collection']['items']]
     file = next((f for s in ('~large.jpg', '~medium.jpg', '~orig.jpg', '~small.jpg') for f in files if f.endswith(s)), None)
     text = re.sub(r'\s+', ' ', re.sub('<[^>]*>', ' ', html.unescape(d.get('description', '')))).strip()
-    return id, dict(title=d['title'].strip(), date=d['date_created'][:10], credit=d.get('secondary_creator') or d.get('photographer') or 'NASA', text=text[:700], file=file)
+    return id, dict(title=d['title'].strip(), date=d['date_created'][:10], credit=(d.get('secondary_creator') or d.get('photographer') or 'NASA').replace('N/A', 'NASA'), text=text[:700], file=file)
 ids = [p for w in worlds for p in w[10].split()]
+ids += [p for l in open(DATA + 'missions.txt') if l[0] not in '#*' for p in l.split('|')[6].split()]
 def tried(id):
     try: return photo(id)
     except Exception as e: return id, dict(file=None, why=str(e))

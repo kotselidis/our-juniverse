@@ -15,7 +15,10 @@ public class Main {
     static void prepareGpu() {
         System.setProperty("java.awt.headless", "true");
         if (System.getProperty("tornado.device.memory") == null) {
-            System.setProperty("tornado.device.memory", System.getenv().getOrDefault("GPU_MEMORY", "4GB"));
+            System.setProperty("tornado.device.memory", System.getenv().getOrDefault("GPU_MEMORY", "20GB")); // most of it is only for a language model
+        }
+        if (System.getProperty("tornado.tc.divergence") == null) {
+            System.setProperty("tornado.tc.divergence", "off"); // or the kernels of the language model fill the terminal with warnings
         }
         // with the drivers for CUDA and Metal side by side, TornadoVM would ask for CUDA, also on a Mac
         if (System.getProperty("os.name").startsWith("Mac") && System.getProperty("tornado.metal.priority") == null) {

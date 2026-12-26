@@ -6,7 +6,7 @@
  "honest": [
   [
    "Measured",
-   "Photos, surface maps, sizes, masses, the stars, and the orbits that JPL publishes."
+   "Photos, surface maps, sizes, masses, the stars, the orbits that JPL publishes, and the ground where people landed on the Moon."
   ],
   [
    "Calculated",
@@ -29,6 +29,10 @@
    "The paths are those that JPL publishes, thinned out. Close to a planet they are drawn as seen from that planet, so heights and times are right. The planets, the stars and the light are where they were then, but moons may be off by some degrees. The craft have their real size. Their antenna looks to the Earth, and Parker's shield to the Sun; everything else about how they were turned is a guess. Some light from the camera helps where you would only see a shadow. The comet is drawn as a ball, but it looks like a duck."
   ],
   [
+   "The Moon landings",
+   "The voices are the real ones from 1969 to 1972, and the landings take as long as they did. Heights are those that the crews read out, with a smooth curve between them. How far they still had to go was put together from their speeds and from the usual way of a landing, so it is only about right, and so is how the lander leaned. The ground is measured from orbit, half a meter for each point beside the lander; the smallest craters, and the ones in the blurred parts of the maps, are invented. Some photos from orbit were taken in the afternoon, so their light was turned around. All landers look like the same model. The dust is a likeness, and nobody could see stars in the bright day of the Moon."
+  ],
+  [
    "A computer voice",
    "The narrator is a synthetic voice, not a person: half of Kokoro's voice Heart and half of Nicole. The stories were written for this demo."
   ],
@@ -39,6 +43,10 @@
   [
    "Under the hood",
    "Everything there is measured while you watch. The load and the memory are those of the whole GPU, also from other programs. The times of the kernels come from TornadoVM's profiler, which looks at one picture in ninety."
+  ],
+  [
+   "Answers",
+   "A language model writes them on your computer, from the facts in this program and nothing from the internet. The facts that it was given are shown below each answer. It can still make mistakes."
   ]
  ],
  "data": [
@@ -57,7 +65,7 @@
   {
    "name": "NASA 3D Resources",
    "by": "NASA and the teams of the missions",
-   "for": "3D models of Voyager, Cassini, New Horizons, Rosetta, Juno and Parker Solar Probe. New Horizons comes in parts for a 3D printer; its colors are ours",
+   "for": "3D models of Voyager, Cassini, New Horizons, Rosetta, Juno, Parker Solar Probe and the Apollo lunar module. New Horizons comes in parts for a 3D printer; its colors are ours",
    "url": "https://github.com/nasa/NASA-3D-Resources"
   },
   {
@@ -125,13 +133,37 @@
    "by": "NASA and its partners",
    "for": "All photos, with their titles and texts",
    "url": "https://images.nasa.gov"
+  },
+  {
+   "name": "Lunar Reconnaissance Orbiter Camera: heights and pictures of the landing sites",
+   "by": "NASA/GSFC/Arizona State University",
+   "for": "The ground around the six landing sites",
+   "url": "https://wms.lroc.im-ldi.com/lroc/rdr_product_select"
+  },
+  {
+   "name": "LOLA heights and the wide-angle mosaic of the Moon",
+   "by": "NASA/GSFC, Arizona State University and USGS Astrogeology",
+   "for": "The hills farther away",
+   "url": "https://astrogeology.usgs.gov/search"
+  },
+  {
+   "name": "Apollo Lunar Surface Journal",
+   "by": "Eric M. Jones, Ken Glover and many volunteers",
+   "for": "Where to find NASA's recordings of the radio, and when who said what",
+   "url": "https://apollojournals.org/alsj/"
+  },
+  {
+   "name": "Planetary Fact Sheet",
+   "by": "David R. Williams, NASA Goddard Space Flight Center",
+   "for": "Temperatures, air and other facts for the narrator's answers",
+   "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/"
   }
  ],
  "missions": [
   "Mariner 10",
   "Viking 1 and 2",
   "Voyager 1 and 2",
-  "Apollo 11 and 17",
+  "Apollo 11, 12, 14, 15, 16 and 17",
   "Magellan",
   "Galileo",
   "SOHO (ESA and NASA)",
@@ -186,6 +218,10 @@
   },
   {
    "text": "J. M. A. Danby, Fundamentals of Celestial Mechanics, 2nd edition, Willmann-Bell, 1988: how to begin with Kepler's equation."
+  },
+  {
+   "text": "R. V. Wagner et al., Coordinates of anthropogenic features on the Moon. Icarus 283, 92-103, 2017: where the landers stand.",
+   "url": "https://doi.org/10.1016/j.icarus.2016.05.011"
   }
  ],
  "software": [
@@ -204,6 +240,13 @@
    "url": "https://quarkus.io"
   },
   {
+   "name": "jitLLM",
+   "by": "Beehive Lab, The University of Manchester",
+   "for": "Runs the language model on the GPU, for the narrator's answers",
+   "license": "Apache 2.0",
+   "url": "https://github.com/beehive-lab/jitllm"
+  },
+  {
    "name": "jinfer and jam",
    "by": "qxotic",
    "for": "Runs the narrator in Java, on the CPU",
@@ -220,7 +263,7 @@
   {
    "name": "Misaki",
    "by": "hexgrad",
-   "for": "How to pronounce the stories",
+   "for": "How to pronounce the stories, and its dictionary for the answers",
    "license": "Apache 2.0",
    "url": "https://github.com/hexgrad/misaki"
   },

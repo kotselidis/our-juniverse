@@ -12,6 +12,7 @@
         <pictures/>
         <quarkus.version>4.0.1</quarkus.version>
         <jinfer.version>0.4.1</jinfer.version>
+        <jitllm.version>3.3.0-jdk22plus</jitllm.version>
         <tornadovm.version>8.3.1-jdk22plus</tornadovm.version>
     </properties>
 
@@ -55,6 +56,12 @@
             <groupId>io.github.beehive-lab</groupId>
             <artifactId>tornado-drivers-metal</artifactId>
             <version>${tornadovm.version}</version>
+        </dependency>
+        <!-- answers questions, on the GPU -->
+        <dependency>
+            <groupId>io.github.beehive-lab</groupId>
+            <artifactId>jitllm</artifactId>
+            <version>${jitllm.version}</version>
         </dependency>
         <!-- the narrator, on the CPU -->
         <dependency>

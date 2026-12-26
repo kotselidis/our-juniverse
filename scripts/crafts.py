@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Packs NASA's 3D models of spacecraft: src/main/resources/data/crafts.bin.gz.
 
-  uv venv v && uv pip install -p v/bin/python trimesh numpy pillow scipy networkx && v/bin/python scripts/crafts.py <folder for the downloads>
+  uv venv v && uv pip install -p v/bin/python trimesh numpy pillow scipy networkx fast-simplification && v/bin/python scripts/crafts.py <folder for the downloads>
 For each craft: name, meters for its longest side, which way its antenna or shield looks, then corners and triangles with a color.
 """
 import gzip, struct, sys, urllib.parse, urllib.request
 from pathlib import Path
-import numpy as np, trimesh
+import fast_simplification, numpy as np, trimesh
 from PIL import Image
 
 FROM = 'https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/'
@@ -16,6 +16,7 @@ MODELS = {  # file, meters for one unit, axis of the antenna (or the heat shield
     'newhorizons': ('3D Printing/New Horizons/7399_05_rp_%s.stl', .508, (0, 1, 0)),
     'rosetta': ('3D Models/Rosetta/Rosetta.glb', 1, (0, 0, 1)),
     'juno': ('3D Models/Juno (B)/Juno (B).glb', .86, (0, 1, 0)),
+    'lander': ('3D Models/Apollo Lunar Module/Apollo Lunar Module.glb', 1.42, (0, 1, 0)),  # up; its ladder looks along z
     'parker': ('3D Models/Parker Solar Probe/Parker Solar Probe.glb', 1, (0, 0, -1)),
 }
 
@@ -47,6 +48,9 @@ def model(name, file):
     for node in scene.graph.nodes_geometry:
         move, which = scene.graph[node]; g = scene.geometry[which]
         if len(getattr(g, 'faces', ())): parts.append((trimesh.transform_points(g.vertices, move), g.faces, colors(g, g.faces)))
+    if name == 'lander':  # its small nozzles have more triangles than all the rest
+        parts = [(v, f, c) if len(f) < 400 or len(np.unique(c, axis=0)) > 1 else (*fast_simplification.simplify(np.asarray(v, np.float32), np.asarray(f), .72), c) for v, f, c in ((v, f, c) for v, f, c in parts)]
+        parts = [(v, f, c[:1].repeat(len(f), 0) if len(c) != len(f) else c) for v, f, c in parts]
     return parts
 
 out = bytearray(struct.pack('<i', len(MODELS)))

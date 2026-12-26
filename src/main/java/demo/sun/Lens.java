@@ -17,7 +17,8 @@ final class Lens {
     static final int DOT = 7;
     static final int ROCK = 8;
     static final int STAR = 6;
-    static final int CRAFT = 32; // of a spacecraft, in meters: 1 if there is one, its place (1-3), its axes (4-12), radius (13), its boxes (14, 15), where the Sun is, in its axes (16-18), how much light (19), where the light of a planet comes from (20-22), and its color (23-25), and from the camera (26)
+    static final int CRAFT = 32; // of a spacecraft, in meters: 1 if there is one, its place (1-3), its axes (4-12), radius (13), its boxes (14, 15), where the Sun is, in its axes (16-18), how much light (19), where the light of a planet comes from (20-22), and its color (23-25), from the camera (26), and whether its gold is foil (27)
+    static final int PLACE = 40; // a landing site: 1 if the camera is near one, the camera (1-3), east, north and up (4-12), the Sun (13-15), which one (16), light (17), the lander (18-20), its radius (21), its axes (22-30), dust (31), seconds (32), its boxes (34, 35)
     static final int TRAIL = 4; // place, strength
     static final int SMALL = 4; // the glow is made at a quarter of the size
     static final int PLAIN = 0;
@@ -571,6 +572,262 @@ final class Lens {
         return t;
     }
 
+    /** The height of one square of ground between four of its points. @param half its width in m */
+    static float square(FloatArray heights, int from, float half, float x, float y) {
+        float u = TornadoMath.max(0f, TornadoMath.min((x / half * 0.5f + 0.5f) * Sites.HEIGHTS - 0.5f, Sites.HEIGHTS - 1.001f));
+        float v = TornadoMath.max(0f, TornadoMath.min((0.5f - y / half * 0.5f) * Sites.HEIGHTS - 0.5f, Sites.HEIGHTS - 1.001f));
+        int ix = (int) u;
+        int iy = (int) v;
+        float fx = u - ix;
+        float fy = v - iy;
+        int at = from + iy * Sites.HEIGHTS + ix;
+        return (heights.get(at) * (1f - fx) + heights.get(at + 1) * fx) * (1f - fy) + (heights.get(at + Sites.HEIGHTS) * (1f - fx) + heights.get(at + Sites.HEIGHTS + 1) * fx) * fy;
+    }
+
+    /** Half the width of a square of ground, in m. */
+    static float half(int k) {
+        return k == 0 ? 250f : k == 1 ? 2000f : k == 2 ? 20000f : 100000f;
+    }
+
+    /** The middle of a square, in m to the east. */
+    static float east(int k) {
+        return k == 3 ? 60000f : 0f;
+    }
+
+    /** Which square has the finest ground at this place. */
+    static int finest(float x, float y) {
+        float a = TornadoMath.max(TornadoMath.abs(x), TornadoMath.abs(y));
+        return a < 245f ? 0 : a < 1960f ? 1 : a < 19600f ? 2 : 3;
+    }
+
+    /** 0 inside a square, and 1 at its edge, where the next one has to take over. */
+    static float edge(float x, float y, int k) {
+        float a = TornadoMath.max(TornadoMath.abs(x - east(k)), TornadoMath.abs(y)) / half(k);
+        float s = TornadoMath.max(0f, TornadoMath.min(1f, (a - 0.72f) / 0.25f));
+        return s * s * (3f - 2f * s);
+    }
+
+    /** How high the ground is in m, above a plane that touches the Moon at the landing site. */
+    static float high(FloatArray heights, int site, float x, float y) {
+        int k = finest(x, y);
+        float edge = edge(x, y, k);
+        int from = (site * Sites.SQUARES + k) * Sites.HEIGHTS * Sites.HEIGHTS;
+        float h = square(heights, from, half(k), x - east(k), y) * (1f - edge);
+        if (k < 3 && edge > 0f) {
+            h += square(heights, from + Sites.HEIGHTS * Sites.HEIGHTS, half(k + 1), x - east(k + 1), y) * edge;
+        }
+        return h - (x * x + y * y) / (2f * 1737400f);
+    }
+
+    /** How bright one square of ground is. */
+    static float bright(IntArray ground, int from, float half, float x, float y) {
+        float u = TornadoMath.max(0f, TornadoMath.min((x / half * 0.5f + 0.5f) * Sites.POINTS - 0.5f, Sites.POINTS - 1.001f));
+        float v = TornadoMath.max(0f, TornadoMath.min((0.5f - y / half * 0.5f) * Sites.POINTS - 0.5f, Sites.POINTS - 1.001f));
+        int ix = (int) u;
+        int iy = (int) v;
+        float fx = u - ix;
+        float fy = v - iy;
+        int at = iy * Sites.POINTS + ix;
+        float a = (ground.get(from + (at >> 2)) >>> (8 * (at & 3))) & 255;
+        float b = (ground.get(from + ((at + 1) >> 2)) >>> (8 * ((at + 1) & 3))) & 255;
+        at = at + Sites.POINTS;
+        float c = (ground.get(from + (at >> 2)) >>> (8 * (at & 3))) & 255;
+        float d = (ground.get(from + ((at + 1) >> 2)) >>> (8 * ((at + 1) & 3))) & 255;
+        return ((a * (1f - fx) + b * fx) * (1f - fy) + (c * (1f - fx) + d * fx) * fy) / 255f;
+    }
+
+    /** Small craters that no camera in orbit can see: how high the ground is because of them, in m. One may be in each cell. @param wide of a cell */
+    static float dents(float x, float y, float wide) {
+        int cx = (int) TornadoMath.floor(x / wide);
+        int cy = (int) TornadoMath.floor(y / wide);
+        float h = 0f;
+        for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+                float size = hash(cx + i + 71, cy + j - 13);
+                float r = wide * (0.08f + 0.36f * size * size * size) * (hash(cx + i + 9, cy + j + 5) < 0.45f ? 1f : 0.02f);
+                float dx = x - (cx + i + 0.2f + 0.6f * hash(cx + i, cy + j + 37)) * wide;
+                float dy = y - (cy + j + 0.2f + 0.6f * hash(cx + i - 5, cy + j)) * wide;
+                float a = TornadoMath.sqrt(dx * dx + dy * dy) / r;
+                if (a < 1.6f) {
+                    float in = TornadoMath.min(1f, a);
+                    float rim = TornadoMath.max(0f, 1f - TornadoMath.abs(a - 1f) / 0.6f);
+                    h += r * (0.12f * (in * in - 1f) + 0.045f * rim * rim * (3f - 2f * rim));
+                }
+            }
+        }
+        return h;
+    }
+
+    /** What no map shows: the ground close to somebody who stands on it. @param pixel in m @param k the square that the map comes from */
+    static float fine(float x, float y, float pixel, int k) {
+        float h = 0f;
+        if (k >= 2 && pixel < 60f) { // here the maps are coarse
+            h += (dents(x, y, 700f) + dents(x + 91f, y - 37f, 190f) * TornadoMath.max(0f, 1f - pixel / 16f)) * TornadoMath.max(0f, 1f - pixel / 60f) * 0.8f;
+        }
+        if (k >= 1 && pixel < 6f) {
+            h += (dents(x - 13f, y, 61f) + dents(x, y + 17f, 23f) * TornadoMath.max(0f, 1f - pixel / 2.5f)) * (1f - pixel / 6f) * 0.8f;
+        }
+        if (pixel < 0.9f) {
+            h += dents(x, y, 7.3f) * TornadoMath.min(1f, 2f - 2.2f * pixel);
+        }
+        if (pixel < 0.25f) {
+            h += dents(x + 3.7f, y - 1.9f, 1.7f) * TornadoMath.min(1f, 2f - 8f * pixel);
+        }
+        if (pixel < 0.05f) {
+            h += (noise(x * 9f, y * 9f) * 0.012f + noise(x * 23f, y * 23f) * 0.006f) * TornadoMath.min(1f, 2f - 40f * pixel);
+        }
+        return h;
+    }
+
+    /** The ground where people landed on the Moon, in m from the landing site: x to the east, y to the north, z up. A ray goes forward in steps until it is below the ground. */
+    static void ground(KernelContext gpu, FloatArray heights, IntArray ground, FloatArray place, FloatArray nodes, FloatArray triangles, FloatArray view, FloatArray depth, IntArray light, int width, int height) {
+        int id = gpu.globalIdx;
+        if (id < width * height && place.get(0) > 0f) {
+            int py = id / width;
+            int px = id - py * width;
+            float sx = (px + 0.5f - view.get(10)) / view.get(9);
+            float sy = (view.get(11) - py - 0.5f) / view.get(9);
+            float wx = view.get(6) + view.get(0) * sx + view.get(3) * sy;
+            float wy = view.get(7) + view.get(1) * sx + view.get(4) * sy;
+            float wz = view.get(8) + view.get(2) * sx + view.get(5) * sy;
+            float n = 1f / TornadoMath.sqrt(wx * wx + wy * wy + wz * wz);
+            float dx = (wx * place.get(4) + wy * place.get(5) + wz * place.get(6)) * n;
+            float dy = (wx * place.get(7) + wy * place.get(8) + wz * place.get(9)) * n;
+            float dz = (wx * place.get(10) + wy * place.get(11) + wz * place.get(12)) * n;
+            float ox = place.get(1);
+            float oy = place.get(2);
+            float oz = place.get(3);
+            int site = (int) place.get(16);
+            float top = 7000f;
+            float t = oz > top ? (dz < 0f ? (top - oz) / dz : 1.0e9f) : 0.3f;
+            float before = t;
+            int found = 0;
+            for (int i = 0; i < 520; i++) {
+                float x = ox + dx * t;
+                float y = oy + dy * t;
+                float z = oz + dz * t;
+                float a = TornadoMath.max(TornadoMath.abs(x - 60000f), TornadoMath.abs(y));
+                if (t > 400000f || a > 97000f || z > top && dz > 0f) {
+                    i = 1000;
+                } else {
+                    float gap = z - high(heights, site, x, y);
+                    if (gap < 0f) {
+                        found = 1;
+                        i = 1000;
+                    } else {
+                        before = t;
+                        t = t + TornadoMath.max(gap * 0.95f, 0.03f + t * 0.009f);
+                    }
+                }
+            }
+            if (found == 1) {
+                for (int i = 0; i < 9; i++) {
+                    float mid = 0.5f * (before + t);
+                    if (oz + dz * mid < high(heights, site, ox + dx * mid, oy + dy * mid)) {
+                        t = mid;
+                    } else {
+                        before = mid;
+                    }
+                }
+                float x = ox + dx * t;
+                float y = oy + dy * t;
+                float z = high(heights, site, x, y);
+                float pixel = t / view.get(9);
+                int k = finest(x, y);
+                float edge = edge(x, y, k);
+                // which way the ground looks here
+                float e = TornadoMath.max(pixel, half(k) * 2f / Sites.HEIGHTS);
+                float gx = (high(heights, site, x + e, y) - high(heights, site, x - e, y)) / (2f * e);
+                float gy = (high(heights, site, x, y + e) - high(heights, site, x, y - e)) / (2f * e);
+                int coarse = TornadoMath.max(TornadoMath.abs(x), TornadoMath.abs(y)) > 1000f ? TornadoMath.max(k, 2) : k;
+                if (pixel < 60f) {
+                    float s = TornadoMath.max(0.012f, pixel * 0.8f);
+                    float mid = fine(x, y, pixel, coarse);
+                    gx += (fine(x + s, y, pixel, coarse) - mid) / s;
+                    gy += (fine(x, y + s, pixel, coarse) - mid) / s;
+                }
+                float up = 1f / TornadoMath.sqrt(1f + gx * gx + gy * gy);
+                float lx = place.get(13);
+                float ly = place.get(14);
+                float lz = place.get(15);
+                float shine = TornadoMath.max(0f, (lz - gx * lx - gy * ly) * up);
+                // hills between here and the Sun
+                float free = 1f;
+                float s = 3f + pixel * 3f;
+                for (int i = 0; i < 42; i++) {
+                    float sun = z + lz * s - high(heights, site, x + lx * s, y + ly * s);
+                    free = TornadoMath.min(free, (sun + 0.25f + 0.003f * s) / (0.5f + 0.012f * s));
+                    s = s * 1.24f + 1f;
+                }
+                shine = shine * TornadoMath.max(0f, TornadoMath.min(1f, free));
+                // the shadow of the lander
+                float mx = x - place.get(18);
+                float my = y - place.get(19);
+                float mz = z + 0.05f - place.get(20);
+                float along = -(mx * lx + my * ly + mz * lz);
+                float miss = mx * mx + my * my + mz * mz - along * along;
+                float wide = place.get(21);
+                if (along > -wide && miss < wide * wide) {
+                    float ax = mx * place.get(22) + my * place.get(23) + mz * place.get(24);
+                    float ay = mx * place.get(25) + my * place.get(26) + mz * place.get(27);
+                    float az = mx * place.get(28) + my * place.get(29) + mz * place.get(30);
+                    float bx = lx * place.get(22) + ly * place.get(23) + lz * place.get(24);
+                    float by = lx * place.get(25) + ly * place.get(26) + lz * place.get(27);
+                    float bz = lx * place.get(28) + ly * place.get(29) + lz * place.get(30);
+                    if (meet(nodes, triangles, (int) place.get(34), (int) place.get(35), ax, ay, az, bx, by, bz) >= 0) {
+                        shine = 0f;
+                    }
+                }
+                int from = (site * Sites.SQUARES + k) * (Sites.POINTS * Sites.POINTS / 4);
+                float tone = bright(ground, from, half(k), x - east(k), y);
+                if (k < 3 && edge > 0f) {
+                    tone = tone * (1f - edge) + bright(ground, from + Sites.POINTS * Sites.POINTS / 4, half(k + 1), x - east(k + 1), y) * edge;
+                }
+                if (pixel < 0.3f) {
+                    tone = tone * (0.88f + 0.24f * noise(x * 2.1f, y * 2.1f) * noise(x * 7.7f + 5f, y * 7.7f) * 2f);
+                }
+                // an eye gets used to a low Sun
+                float even = shine / TornadoMath.max(0.05f, lz);
+                even = even / (0.5f + 0.5f * even);
+                float bright = tone * tone * (0.022f + 1.55f * even) * place.get(17);
+                bright = bright / (0.8f + 0.7f * bright);
+                // the engine blows dust away, flat over the ground
+                float dust = place.get(31);
+                if (dust > 0f) {
+                    float r = TornadoMath.sqrt(mx * mx + my * my);
+                    float turn = TornadoMath.atan2(my, mx);
+                    float now = place.get(32);
+                    float ray = noise(turn * 17f + 60f, r * 0.07f - now * 3.1f) * 0.55f + noise(turn * 51f + 160f, r * 0.12f - now * 6.3f) * 0.45f;
+                    ray = TornadoMath.max(0f, TornadoMath.min(1f, (ray - 0.28f) * 2.1f));
+                    float veil = dust * TornadoMath.min(1f, r / 4f) * TornadoMath.exp(-r / (14f + 42f * dust)) * (0.10f + 1.1f * ray);
+                    veil = TornadoMath.max(0f, TornadoMath.min(0.93f, veil * 1.25f));
+                    bright = bright * (1f - veil) + veil * 0.40f * place.get(17) * (0.45f + 0.55f * TornadoMath.min(1f, shine / TornadoMath.max(0.05f, lz)));
+                }
+                light.set(3 * id, (int) (bright * 1.02f * FINE));
+                light.set(3 * id + 1, (int) (bright * 0.985f * FINE));
+                light.set(3 * id + 2, (int) (bright * 0.93f * FINE));
+                depth.set(id, t * 0.001f);
+            } else {
+                // farther away the Moon is a ball without hills
+                float b = ox * dx + oy * dy + (oz + 1737400f) * dz;
+                float c = ox * ox + oy * oy + oz * (oz + 2f * 1737400f);
+                float inside = b * b - c;
+                if (b < 0f && inside > 0f) {
+                    float far = -b - TornadoMath.sqrt(inside);
+                    float x = (ox + dx * far) * 0.001f;
+                    float y = (oy + dy * far) * 0.001f;
+                    float up = 1f + (x * place.get(13) + y * place.get(14)) / 1737.4f / TornadoMath.max(0.05f, place.get(15));
+                    float tone = 0.43f * (0.86f + 0.28f * noise(x * 0.21f, y * 0.21f)) * (0.93f + 0.14f * noise(x * 1.1f, y * 1.1f));
+                    float bright = tone * tone * (0.022f + 1.55f * TornadoMath.max(0f, TornadoMath.min(1.5f, up))) * place.get(17);
+                    light.set(3 * id, (int) (bright * 1.02f * FINE));
+                    light.set(3 * id + 1, (int) (bright * 0.985f * FINE));
+                    light.set(3 * id + 2, (int) (bright * 0.93f * FINE));
+                    depth.set(id, far * 0.001f);
+                }
+            }
+        }
+    }
+
     /** A spacecraft at its real size: four rays for each pixel, and from where they arrive one more to the Sun, for the shadow. */
     static void craft(KernelContext gpu, FloatArray nodes, FloatArray triangles, FloatArray craft, FloatArray view, FloatArray depth, IntArray light, int width, int height) {
         int id = gpu.globalIdx;
@@ -618,6 +875,18 @@ final class Lens {
                         nx = nx * side;
                         ny = ny * side;
                         nz = nz * side;
+                        if (craft.get(27) > 0f && triangles.get(at + 9) > 3f * triangles.get(at + 11)) { // foil is never smooth
+                            float hx = (ox + dx * t) * 5.3f;
+                            float hy = (oy + dy * t) * 5.3f;
+                            float hz = (oz + dz * t) * 5.3f;
+                            nx += (noise3(hx, hy, hz) + noise3(hx * 3.1f, hy * 3.1f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
+                            ny += (noise3(hx + 31f, hy, hz) + noise3(hx * 3.1f + 31f, hy * 3.1f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
+                            nz += (noise3(hx, hy + 47f, hz) + noise3(hx * 3.1f, hy * 3.1f + 47f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
+                            float m = 1f / TornadoMath.sqrt(nx * nx + ny * ny + nz * nz);
+                            nx = nx * m;
+                            ny = ny * m;
+                            nz = nz * m;
+                        }
                         float x = ox + dx * t + nx * 0.003f;
                         float y = oy + dy * t + ny * 0.003f;
                         float z = oz + dz * t + nz * 0.003f;

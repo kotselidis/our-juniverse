@@ -57,6 +57,10 @@ class FlightTest {
         for (var mission : new Missions().all) {
             var flight = flights.get(mission.id());
             assertNotNull(crafts.all.get(mission.model()), mission.model());
+            if (flight == null) {
+                assertNotNull(Landing.all().get(mission.id()), mission.id());
+                continue;
+            }
             for (var c : mission.chapters()) {
                 double from = c.from() == 0 ? Space.now() : c.from(), to = c.to() == 0 ? from + 1 : c.to();
                 assertTrue(from < to, c.id());
