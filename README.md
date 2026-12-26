@@ -12,6 +12,8 @@ Or travel with seven spacecraft, from Voyager to Parker Solar Probe, along the p
 
 Land on the Moon with all six Apollo missions, in real time, over the real ground, with the voices from the radio and the photos that the crews took.
 
+**Land on Mars with Perseverance**, in real time: a parachute at 1,500 kilometers per hour, a jetpack, and a rover that comes down on ropes. It flies the path that NASA worked out from its instruments, and you hear mission control.
+
 **Or land it yourself.** Take over the lander of Apollo 11 at the moment when Neil Armstrong did, beside the crater, with as much fuel as he had. For every picture, the GPU flies 32,768 possible landings to the end, and shows on the ground where you can still come down safely.
 
 **Steer it with your hands**, in front of the camera: turn the sky with one, come closer with two, and make a fist to fly on.
@@ -35,6 +37,10 @@ And ask the narrator your own questions. A language model on your computer answe
 
 ![Two hands made of stars, over Saturn](media/hands.jpg)
 
+![Perseverance comes down on its ropes, two seconds before the touchdown](media/mars.jpg)
+
+![Perseverance on its parachute, twelve kilometers above Mars](media/parachute.jpg)
+
 ![Apollo 11, half a minute before the landing](media/landing.jpg)
 
 ![Land it yourself: green points are places where a safe landing is still possible, red ones are too steep](media/pilot.jpg)
@@ -55,7 +61,7 @@ With [JBang](https://www.jbang.dev), without cloning anything:
 jbang juniverse@kotselidis/our-juniverse
 ```
 
-When it is ready, the terminal says so: open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The networks that find your hands are 8 MB, when you use your hands for the first time. The recordings of the Moon landings, 2 to 16 MB each, are fetched when you first watch one. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
+When it is ready, the terminal says so: open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The networks that find your hands are 8 MB, when you use your hands for the first time. The recordings of the landings on the Moon and on Mars, 2 to 16 MB each, are fetched when you first watch one. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
 
 JBang fetches JDK 25 if you do not have it, and TornadoVM comes from Maven Central.
 
@@ -103,6 +109,7 @@ Below each answer you see which facts the model was given. It can still make mis
 - **The Moon landings**: Apollo 11, 12, 14, 15, 16 and 17, each in five chapters. The last minutes run in real time with the radio, and the panel shows the height, the speed and the way still to go.
 - **Land it yourself**: the arrow keys lean the lander, **W** and **S** change how fast it comes down, and **C** lets the computer fly. There are buttons for it on a touch screen. In the end you see how you did against Armstrong. Too easy? Try it with fuel for only 60 seconds.
 - **Ask the narrator**: type a question about the solar system.
+- **Perseverance**: its way to Mars and its landing on 18 February 2021, in five chapters. The last three minutes run in real time, with the voices of mission control. They heard everything 11 minutes later, because the radio signal took that long; here you see and hear it together.
 - **Space missions**: Voyager 1 and 2, Cassini, New Horizons, Rosetta, Juno and Parker Solar Probe, told in 33 chapters. The panel shows how far away the craft is, how fast it flies, and how long a radio signal needs.
 - **Music**: made by the program itself. Each planet rings a bell when it has gone around the Sun once.
 - **Under the hood**, at the top right: the load of the GPU, the time of each kernel, and what the JVM does, measured while you watch.
@@ -117,6 +124,7 @@ Below each answer you see which facts the model was given. It can still make mis
 | **My sky** | Stars, planets, the Sun and the Moon stand where they did. Nine places between 1931 and 2027 were compared with JPL Horizons, and all are within 0.06 degrees. The times are those of the clocks in that town, as far as the time zone database knows them. Left out: the bending of light by the air, which lifts things at the horizon by half a degree, and the weather. The hills are invented. The lines of the constellations are drawn by us, and other books draw them differently. |
 | **Space missions** | The paths come from JPL Horizons, the 3D models from NASA, at their real size. Close to a planet, a path is kept as seen from there, so heights and times are right. Moons may be off by some degrees, and how a craft was turned is mostly a guess. |
 | **The Moon landings** | The ground comes from the Lunar Reconnaissance Orbiter: half a meter for each point beside the lander, coarser farther away. The Sun stands as high as it did, within 0.2 degrees. Heights are those that the crews read out, with a smooth curve between them. The way to go, how the lander leaned, the dust and the smallest craters are put together by us. Some photos from orbit were taken in the afternoon, so their light was turned around. In the bright day of the Moon, nobody could have seen the stars. |
+| **Perseverance** | The path and how the craft leaned come from the reconstruction by the landing team at JPL, every half second. The ground comes from the Mars Reconnaissance Orbiter: 25 centimeters for each point of the picture beside the rover, coarser farther away. The rover is NASA's 3D model. The capsule, the parachute, the jetpack and the ropes were built for this demo from their published sizes; the pattern of the parachute is the real one, with its hidden message. How the heat shield, the parachute and the jetpack flew away was not published, so that is made up, as are the small stones, the dust, the color of the light and the haze. |
 | **Land it yourself** | The ground, the crater, and the place, height and speed at the beginning are those of the real landing. How fast the legs may touch the ground, and how steep it may be, comes from NASA's report about them. There is as much fuel as leaves 45 seconds for somebody who flies like Armstrong, as he had. The lander itself is simple: it leans at most about 21 degrees, and its computer keeps the speed that you ask for. How it breaks or falls over is only drawn, and not calculated. A green point means that our computer pilot gets there safely, so a better pilot may find more. |
 | **Answers** | Written by a language model from the facts in this program, and nothing from the internet. |
 | **The Big Bang** | A likeness, and not a simulation. The times and the order of what happens are those that science knows. Nobody could have watched it from outside, because it happened everywhere. |
@@ -135,6 +143,7 @@ The Sun will not explode as a supernova: it is too light. It will become a red g
 - [Sky.java](src/main/java/demo/sun/Sky.java): the sky above a town. The towns and the constellations were made with `scripts/sky.py`.
 - [Flight.java](src/main/java/demo/sun/Flight.java), [Crafts.java](src/main/java/demo/sun/Crafts.java), [Missions.java](src/main/java/demo/sun/Missions.java): the spacecraft. They are ray traced on the GPU, with shadows.
 - [Landing.java](src/main/java/demo/sun/Landing.java), [Sites.java](src/main/java/demo/sun/Sites.java): how the landers came down, and the ground below them. The GPU follows a ray for every pixel over the measured hills, and another one to the Sun for the shadows.
+- [Descent.java](src/main/java/demo/sun/Descent.java): how Perseverance came down on Mars, and where each of its parts was. The path and the models were made with `scripts/descent.py`, the ground with `scripts/jezero.py`.
 - [Futures.java](src/main/java/demo/sun/Futures.java), [Pilot.java](src/main/java/demo/sun/Pilot.java): the 32,768 landings on the GPU, and yours. Both follow the same rules, and a test checks that they come to the same end.
 - [Guide.java](src/main/java/demo/sun/Guide.java), [Facts.java](src/main/java/demo/sun/Facts.java): the answers. The facts that fit best go to the model, which runs on the GPU with jitLLM. [Sounds.java](src/main/java/demo/sun/Sounds.java) turns the answer into sounds for the voice.
 - [Hands.java](src/main/java/demo/sun/Hands.java) finds hands in a picture, with two networks in jitNN on the GPU, and [Grasp.java](src/main/java/demo/sun/Grasp.java) says what they want.

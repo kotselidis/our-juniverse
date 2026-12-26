@@ -10,9 +10,9 @@ class LandingTest {
 
     private static double sun(Landing landing, double jd) throws Exception {
         var worlds = new Worlds(Small.known());
-        var moon = worlds.at(worlds.get("moon"), jd);
+        var moon = worlds.at(worlds.get(landing.world), jd);
         double[] to = Orbit.unit(new double[] {-moon[0], -moon[1], -moon[2]});
-        double[] up = landing.ground(Space.axes(worlds.get("moon"), jd))[2];
+        double[] up = landing.ground(Space.axes(worlds.get(landing.world), jd))[2];
         return Math.toDegrees(Math.asin(to[0] * up[0] + to[1] * up[1] + to[2] * up[2]));
     }
 
@@ -37,12 +37,13 @@ class LandingTest {
             if (landing == null) {
                 continue;
             }
-            assertEquals(List.of("moon", "ready", "land", "stand", "earth"), mission.chapters().stream().map(Missions.Chapter::look).toList(), mission.id());
+            boolean mars = landing.descent != null;
+            assertEquals(mars ? List.of("mars", "ready", "land", "stand", "mars") : List.of("moon", "ready", "land", "stand", "earth"), mission.chapters().stream().map(Missions.Chapter::look).toList(), mission.id());
             var down = mission.chapters().get(2);
             assertEquals(landing.start, landing.seconds(down.from()), 0.6, mission.id());
             assertEquals(mission.chapters().get(1).to(), down.from(), 1e-9);
             assertTrue(landing.seconds(down.to()) > 20 && landing.heard + landing.seconds(down.from()) > 0, mission.id());
-            assertTrue(landing.seconds(mission.chapters().get(3).from()) > 3600 && mission.chapters().get(3).from() < mission.chapters().get(4).from(), mission.id());
+            assertTrue(landing.seconds(mission.chapters().get(3).from()) > (mars ? 1200 : 3600) && mission.chapters().get(3).from() < mission.chapters().get(4).from(), mission.id());
             for (var c : mission.chapters()) {
                 assertTrue(!c.photos().isEmpty(), c.id());
             }
@@ -54,6 +55,9 @@ class LandingTest {
     void itComesDown() throws Exception {
         var sites = new Sites();
         for (var landing : Landing.all().values()) {
+            if (landing.descent != null) {
+                continue;
+            }
             int site = Sites.number(landing.id);
             for (double t = landing.start - 35; t < 5; t += 0.25) {
                 assertTrue(landing.falls(t) > -0.01, landing.id + " goes up at " + t);
@@ -67,5 +71,50 @@ class LandingTest {
             assertTrue(landing.heard + landing.start >= 0);
         }
         assertEquals("102:45:40", Landing.all().get("apollo11").clock(0));
+    }
+
+    /** The path of Perseverance agrees with what mission control read out from its radio signal, which came a few seconds late. */
+    @Test
+    void perseveranceFliesAsTheySaid() throws Exception {
+        var landing = Landing.all().get("perseverance");
+        // seconds, km high, m/s
+        double[][] told = {{-161.9, 12, 450}, {-141.8, 9.5, 145}, {-110.3, 6.6, 100}, {-89.5, 4.2, 90}, {-59.2, 2.6, 83}, {-47.2, 1, 75}, {-33.8, 0.3, 30}};
+        for (double[] k : told) {
+            boolean seen = false;
+            for (double t = k[0] - 14; t <= k[0] + 6; t += 0.25) {
+                seen |= Math.abs(landing.high(t) / 1000 - k[1]) < 0.3 + 0.05 * k[1];
+            }
+            assertTrue(seen, "never %.1f km high around %.0f s".formatted(k[1], k[0]));
+        }
+        var sites = new Sites();
+        int site = Sites.number("perseverance");
+        double last = 1e9;
+        for (double t = -190; t <= 0; t += 0.5) {
+            double[] at = landing.descent.rover(t);
+            assertTrue(at[2] < last + 0.01, "goes up at " + t);
+            assertTrue(at[2] > sites.high(site, at[0], at[1]) - 1, "in the ground at " + t);
+            last = at[2];
+        }
+        assertEquals(0, landing.high(0), 0.01);
+        assertEquals(0, sites.high(site, 0, 0), 0.3);
+        assertEquals(1, landing.descent.axes(0)[1][2], 0.02, "it stands on its wheels");
+        assertTrue(sun(landing, landing.contact) > 20 && sun(landing, landing.contact) < 45, "in the afternoon, but the Sun is %.0f degrees high".formatted(sun(landing, landing.contact)));
+        assertEquals("20:43:49", landing.clock(0));
+    }
+
+    /** All its parts come off when they did, and the ropes are as long as they were. */
+    @Test
+    void perseveranceComesApart() throws Exception {
+        var descent = new Descent();
+        java.util.function.DoubleFunction<List<String>> parts = t -> descent.parts(t).stream().map(Descent.Part::model).sorted().toList();
+        assertEquals(List.of("rover", "shell", "shield", "stage"), parts.apply(-200));
+        assertEquals(List.of("chute", "rover", "shell", "shield", "stage"), parts.apply(-170));
+        assertTrue(parts.apply(-8).containsAll(List.of("ropes", "stage")));
+        assertEquals(List.of("rover"), parts.apply(3600));
+        assertEquals(0, Descent.rope(-17), 1e-9);
+        assertEquals(7.17, Descent.rope(-10), 0.01);
+        for (double t = -260; t < 60; t += 0.1) {
+            assertTrue(descent.parts(t).size() <= Lens.PARTS);
+        }
     }
 }

@@ -14,6 +14,7 @@
 //DEPS com.qxotic:jam-native:0.4.1
 //SOURCES src/main/java/demo/sun/Bang.java
 //SOURCES src/main/java/demo/sun/Crafts.java
+//SOURCES src/main/java/demo/sun/Descent.java
 //SOURCES src/main/java/demo/sun/Door.java
 //SOURCES src/main/java/demo/sun/Engine.java
 //SOURCES src/main/java/demo/sun/Facts.java
@@ -54,6 +55,7 @@
 //FILES application.properties=src/main/resources/application.properties
 //FILES data/crafts.bin.gz=src/main/resources/data/crafts.bin.gz
 //FILES data/credits.json=src/main/resources/data/credits.json
+//FILES data/descent.txt=src/main/resources/data/descent.txt
 //FILES data/facts.txt=src/main/resources/data/facts.txt
 //FILES data/figures.csv=src/main/resources/data/figures.csv
 //FILES data/flights.csv=src/main/resources/data/flights.csv
@@ -61,6 +63,7 @@
 //FILES data/life.txt=src/main/resources/data/life.txt
 //FILES data/lives.csv=src/main/resources/data/lives.csv
 //FILES data/maps.txt=src/main/resources/data/maps.txt
+//FILES data/mars.bin.gz=src/main/resources/data/mars.bin.gz
 //FILES data/missions.txt=src/main/resources/data/missions.txt
 //FILES data/moons.csv=src/main/resources/data/moons.csv
 //FILES data/photos.json=src/main/resources/data/photos.json
@@ -94,6 +97,11 @@
 //FILES data/sites/17-2.jpg=src/main/resources/data/sites/17-2.jpg
 //FILES data/sites/17-3.jpg=src/main/resources/data/sites/17-3.jpg
 //FILES data/sites/17.bin.gz=src/main/resources/data/sites/17.bin.gz
+//FILES data/sites/jezero-0.jpg=src/main/resources/data/sites/jezero-0.jpg
+//FILES data/sites/jezero-1.jpg=src/main/resources/data/sites/jezero-1.jpg
+//FILES data/sites/jezero-2.jpg=src/main/resources/data/sites/jezero-2.jpg
+//FILES data/sites/jezero-3.jpg=src/main/resources/data/sites/jezero-3.jpg
+//FILES data/sites/jezero.bin.gz=src/main/resources/data/sites/jezero.bin.gz
 //FILES data/small.csv=src/main/resources/data/small.csv
 //FILES data/sounds.txt.gz=src/main/resources/data/sounds.txt.gz
 //FILES data/speech.txt=src/main/resources/data/speech.txt

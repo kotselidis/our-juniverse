@@ -149,14 +149,14 @@ public class Library {
     /** What the crew and Houston said while they landed, as it was recorded. */
     @GET
     @Path("/radio/{mission}")
-    @Produces("audio/mpeg")
     public Response radio(@PathParam("mission") String id) throws Exception {
         worlds();
         var landing = space.landing(id);
         if (landing == null) {
             throw new NotFoundException();
         }
-        return kept(space.store().get("radio/" + id + ".mp3", landing.radio, landing.sha256, n -> { }).toFile());
+        String kind = landing.radio.substring(landing.radio.lastIndexOf('.')); // the voices from Mars come with a film
+        return kept(space.store().get("radio/" + id + kind, landing.radio, landing.sha256, n -> { }).toFile(), kind.equals(".mp4") ? "audio/mp4" : "audio/mpeg");
     }
 
     @GET
@@ -312,6 +312,10 @@ public class Library {
             throw new NotFoundException();
         }
         return Response.ok(sound).header("Cache-Control", "no-store").build();
+    }
+
+    private static Response kept(File file, String kind) {
+        return Response.ok(file, kind).header("Cache-Control", "max-age=86400").build();
     }
 
     private static Response kept(File file) {

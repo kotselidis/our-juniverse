@@ -9,10 +9,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** How a lunar module came down: its height as the crew read it out, the way that was still to go, and their words. Times are seconds from the moment when the first leg touched the ground. */
+/** How a spacecraft with a radio came down. For a lunar module: its height as the crew read it out, the way that was still to go, and their words. Times are seconds from the moment when the first leg touched the ground. */
 final class Landing {
 
-    static final double MOON = 1_737_400; // m
+    static final double MOON = 1_737_400, MARS = 3_389_500; // m
     private static final double FOOT = 0.3048;
     private static final double UPRIGHT = 7; // below this height in m it does not lean any more
 
@@ -56,7 +56,9 @@ final class Landing {
         }
     }
 
-    final String id;
+    final String id, world;
+    final double radius; // of that world, in m
+    Descent descent; // for the lander on Mars
     final double lat, lon; // in radians
     final double contact; // Julian day
     final int clock; // seconds since the launch, then
@@ -68,6 +70,8 @@ final class Landing {
 
     private Landing(String[] w) {
         id = w[0].substring(1);
+        world = id.equals("perseverance") ? "mars" : "moon";
+        radius = world.equals("mars") ? MARS : MOON;
         lat = Math.toRadians(Double.parseDouble(w[1]));
         lon = Math.toRadians(Double.parseDouble(w[2]));
         contact = Space.julian(LocalDateTime.parse(w[3]).toEpochSecond(ZoneOffset.UTC));
@@ -86,6 +90,7 @@ final class Landing {
             String[] w = line.split("\\|", -1);
             if (line.startsWith("*")) {
                 now = new Landing(w);
+                now.descent = now.world.equals("mars") ? new Descent() : null;
                 all.put(now.id, now);
             } else if (line.startsWith("+")) {
                 now.high = curve(w[0].substring(1), FOOT);
@@ -108,21 +113,21 @@ final class Landing {
 
     /** Of the feet above the ground, in m. */
     double high(double t) {
-        return high.here(t);
+        return descent != null ? descent.rover(t)[2] : high.here(t);
     }
 
     /** In m/s, down. */
     double falls(double t) {
-        return -high.speed(t);
+        return descent != null ? -descent.speed(t)[2] : -high.speed(t);
     }
 
     /** What is still to go, in m. All of them came from the east. */
     double way(double t) {
-        return way.here(t);
+        return descent != null ? Math.hypot(descent.rover(t)[0], descent.rover(t)[1]) : way.here(t);
     }
 
     double flies(double t) {
-        return -way.speed(t);
+        return descent != null ? Math.hypot(descent.speed(t)[0], descent.speed(t)[1]) : -way.speed(t);
     }
 
     /** How far it leans back, in radians. It brakes with its engine ahead, and rises slowly until it stands on its flame. */
@@ -133,10 +138,10 @@ final class Landing {
         return Math.toRadians(12 * Math.min(1, (h - UPRIGHT) / 60 * (h > UPRIGHT ? 1 : 0)) + 22 * Math.sqrt(late) + early * 24 + Math.clamp((h - 3000) / 7000, 0, 1) * 10);
     }
 
-    /** The mission clock that the crew saw, such as 102:45:40. */
+    /** The mission clock that the crew saw, such as 102:45:40, or on Mars the time of day in Greenwich. */
     String clock(double t) {
         long s = Math.round(clock + t);
-        return "%03d:%02d:%02d".formatted(s / 3600, s / 60 % 60, s % 60);
+        return (descent != null ? "%02d:%02d:%02d" : "%03d:%02d:%02d").formatted(s / 3600, s / 60 % 60, s % 60);
     }
 
     /** Somebody speaks for a few seconds. */
@@ -150,7 +155,7 @@ final class Landing {
         return last != null && t - last.at < 2.5 + last.words.length() / 12.0 ? last : null;
     }
 
-    /** East, north and up at the landing site. @param axes of the Moon */
+    /** East, north and up at the landing site. @param axes of the Moon, or of Mars */
     double[][] ground(double[][] axes) {
         double[] east = {-Math.sin(lon), Math.cos(lon), 0};
         double[] north = {-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)};
@@ -168,6 +173,9 @@ final class Landing {
 
     /** Where the middle of the lander is, in m to the east, to the north and up from the landing site. @param half its height */
     double[] here(double t, double half) {
+        if (descent != null) {
+            return descent.focus(t);
+        }
         double angle = way(t) / MOON, r = MOON + high(t) + half;
         return new double[] {r * Math.sin(angle), 0, r * Math.cos(angle) - MOON};
     }

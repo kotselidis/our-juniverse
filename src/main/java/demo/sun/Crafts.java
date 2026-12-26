@@ -32,8 +32,15 @@ final class Crafts {
     private final List<float[]> sorted = new ArrayList<>();
 
     Crafts() throws IOException {
+        read("crafts");
+        read("mars"); // the parts of the spacecraft that landed there
+        nodes = flat(boxes, NODE);
+        triangles = flat(sorted, TRIANGLE);
+    }
+
+    private void read(String from) throws IOException {
         ByteBuffer in;
-        try (var file = new GZIPInputStream(Crafts.class.getResourceAsStream("/data/crafts.bin.gz"))) {
+        try (var file = new GZIPInputStream(Crafts.class.getResourceAsStream("/data/" + from + ".bin.gz"))) {
             in = ByteBuffer.wrap(file.readAllBytes()).order(ByteOrder.LITTLE_ENDIAN);
         }
         for (int count = in.getInt(); count > 0; count--) {
@@ -60,13 +67,11 @@ final class Crafts {
                 float[] a = corners[faces[i][0]], b = corners[faces[i][1]], c = corners[faces[i][2]];
                 parts[i] = new float[] {a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2], light(in.get()), light(in.get()), light(in.get())};
             }
-            int from = boxes.size();
+            int first = boxes.size();
             sort(parts, 0, parts.length);
             String id = new String(name, StandardCharsets.US_ASCII).trim();
-            all.put(id, new Craft(id, radius, dish, from, boxes.size()));
+            all.put(id, new Craft(id, radius, dish, first, boxes.size()));
         }
-        nodes = flat(boxes, NODE);
-        triangles = flat(sorted, TRIANGLE);
     }
 
     /** From the numbers of a picture to light. */

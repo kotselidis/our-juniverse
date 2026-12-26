@@ -1,4 +1,4 @@
-# The six landings. * mission | latitude | longitude | contact (UTC) | mission clock then | sound of the radio | sha256 | second of the contact in it | the picture begins, seconds from the contact
+# The six landings on the Moon, and one on Mars, which has its path in descent.txt. * mission | latitude | longitude | contact (UTC) | mission clock then | sound of the radio | sha256 | second of the contact in it | the picture begins, seconds from the contact
 # + seconds:feet above the ground, as the crew read them out; between them, and before the first one, a smooth curve | seconds:meters still to go, put together from their speeds and from what the guidance was made to do
 # seconds | who | what they said on the radio or to each other
 *apollo11|0.67416|23.47314|1969-07-20T20:17:40|102:45:40|https://apollojournals.org/alsj/a11/a11a1023114-4746.mp3|f08a8f45ffe6effcde4954924de5414a63111e1fa33322646dccfbcc8f17ac83|863.0|-440
@@ -566,3 +566,34 @@
 13.0|Cernan|Okay, Houston. The Challenger has landed!
 17.0|Fullerton|Roger, Challenger. That's super.
 19.0|Schmitt|Okay, Parker valves...
+*perseverance|18.444627|77.450886|2021-02-18T20:43:49|20:43:49|https://images-assets.nasa.gov/video/JPL-20210222-M2020f-0001-Perseverance%20Rover%E2%80%99s%20Descent%20and%20Touchdown%20on%20Mars/JPL-20210222-M2020f-0001-Perseverance%20Rover%E2%80%99s%20Descent%20and%20Touchdown%20on%20Mars~mobile.mp4|0afd63dc5e38fc062df209f6e9b6d252e39b98ffb8607d136495f64588baef0f|186.4|-186
+-186.4|Swati Mohan|We are starting the straighten up and fly right maneuver,
+-183.0|Swati Mohan|where the spacecraft will jettison the entry balance masses in preparation for parachute deploy,
+-178.2|Swati Mohan|and to roll over to give the radar a better look at the ground.
+-172.0|Landing team|... indicates chute deploy.
+-168.6|Swati Mohan|The navigation has confirmed that the parachute has deployed,
+-165.5|Swati Mohan|and we are seeing significant deceleration in the velocity.
+-161.9|Swati Mohan|Our current velocity is 450 meters per second, at an altitude of about 12 kilometers from the surface of Mars.
+-153.1|Landing team|Heat shield sep.
+-151.5|Swati Mohan|Perseverance is now slowed to subsonic speeds, and the heat shield has been separated.
+-146.8|Swati Mohan|This allows both the radar and the cameras to get their first look at the surface.
+-141.8|Swati Mohan|Current velocity is 145 meters per second, at an altitude of about nine and a half kilometers above the surface.
+-118.4|Landing team|Nav filter converged. Velocity solution 3.3 meters per second. Altitude 7.4 kilometers.
+-112.1|Swati Mohan|Now has radar lock on the ground.
+-110.3|Swati Mohan|Current velocity is about 100 meters per second, 6.6 kilometers off the surface.
+-100.2|Swati Mohan|Perseverance is continuing to descend on the parachute.
+-97.3|Swati Mohan|We are coming up on the initialization of terrain relative navigation, and subsequently the priming of the landing engines.
+-89.5|Swati Mohan|Our current velocity is about 90 meters per second, at an altitude of 4.2 kilometers.
+-77.4|Swati Mohan|We have confirmation that the lander vision system has produced a valid solution, and part of terrain relative navigation.
+-68.7|Swati Mohan|We have priming of the landing engines.
+-60.3|Landing team|Back shell sep.
+-59.2|Swati Mohan|Current velocity is 83 meters per second, at about 2.6 kilometers from the surface of Mars.
+-52.8|Swati Mohan|We have confirmation that the back shell has separated. We are currently performing the divert maneuver.
+-47.2|Swati Mohan|Current velocity is about 75 meters per second, at an altitude of about a kilometer off the surface of Mars.
+-37.1|Swati Mohan|We have completed our terrain relative navigation.
+-33.8|Swati Mohan|Current speed is about 30 meters per second. Altitude of about 300 meters off the surface of Mars.
+-24.7|Swati Mohan|We have started our constant velocity accordion, which means we are about to conduct the sky crane maneuver.
+-13.9|Swati Mohan|Sky crane maneuver has started. About 20 meters off the surface.
+1.0|Landing team|Tango Delta.
+2.6|Swati Mohan|Touchdown confirmed! Perseverance safely on the surface of Mars,
+8.0|Swati Mohan|ready to begin seeking the signs of past life.

@@ -494,6 +494,9 @@ async function openLife(at) {
   open(sun, at)
 }
 
+/** Whether this mission has a landing in real time. */
+const lands = () => story.chapters.some(c => c.radio)
+
 /** Begins one of the stories: the life of the Sun, or a mission. */
 function open(what, at) {
   if (hopping) leaveHop()
@@ -503,7 +506,7 @@ function open(what, at) {
   buttons.clear()
   $('map').hidden = $('maptext').hidden = !!story.id || at < SUN; $('shot').hidden = true
   $('now4').replaceChildren(); $('age').textContent = $('stage').textContent = ''
-  document.body.classList.add('life'); document.body.classList.toggle('apollo', !!story.id?.startsWith('apollo'))
+  document.body.classList.add('life'); document.body.classList.toggle('lands', !!story.id && lands())
   for (const id of ['chapters', 'play', 'star']) $(id).hidden = false
   $('line').replaceChildren(...story.chapters.map(c => { const d = el('div', null, { title: c.title }); d.append(el('i')); return d }))
   $('line').setAttribute('aria-valuemax', story.chapters.length)
@@ -514,7 +517,7 @@ function open(what, at) {
 function closeLife(tell = false) {
   story = null; playing = false; ++mine4
   hush()
-  document.body.classList.remove('life', 'apollo')
+  document.body.classList.remove('life', 'lands')
   for (const id of ['chapters', 'play', 'star']) $(id).hidden = true
   $('said').textContent = ''
   for (const b of buttons.values()) b.remove()
@@ -558,7 +561,7 @@ function chapter(n, u = 0) {
   if (after) fetch(`/api/voice/${after.id}`).catch(() => {}) // so that it is ready
 }
 
-/** The way down to the Moon takes as long as it did. Instead of the narrator we hear the crew and Houston. */
+/** The way down takes as long as it did. Instead of the narrator we hear the crew and Houston, or mission control in California. */
 function landing(n, u, mine, done) {
   const c = story.chapters[n]
   $('said').textContent = ''
@@ -671,16 +674,17 @@ function track(t) {
   $('age').textContent = state.day.split(',')[0]; $('stage').textContent = `${story.name}, ${story.who}`
   const light = t.earth * 499.00478, time = light < 100 ? `${number(light, light < 1 ? 2 : 1)} seconds` : light < 6000 ? `${number(light / 60)} minutes` : `${number(light / 3600, 1)} hours`
   const facts = [['From the Sun', far(t.sun * 149597870.7)], ['From the Earth', far(t.earth * 149597870.7)], ['Radio signal needs', time]]
-  if (t.mission.startsWith('apollo')) {
+  if (lands()) {
+    const on = t.past === 'Mars' ? 'On Mars' : 'On the Moon', mars = t.past === 'Mars'
     const d = t.down, m = n => `${number(n, n < 20 ? 1 : 0)} m`
     if (d && d.t < 30) {
       const s = Math.max(0, Math.ceil(-d.t))
-      $('age').textContent = d.t < 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to touchdown` : 'On the Moon'
-      $('stage').textContent = `${story.name}, mission clock ${d.clock}`
-      facts.splice(0, 3, ['Above the ground', d.high > 5000 ? `${number(d.high / 1000, 1)} km` : `${m(d.high)}, ${number(d.high / .3048)} feet`], ['Still to go', d.way > 5000 ? `${number(d.way / 1000)} km` : m(d.way)], ['Comes down with', `${number(Math.abs(d.falls * 3.6), 1)} km/h`], ['Flies forward with', `${number(Math.abs(d.flies * 3.6), d.flies < 9 ? 1 : 0)} km/h`])
-    } else if (d) facts.splice(0, 1, ['On the Moon for', `${number(d.t / 3600, 1)} hours`])
+      $('age').textContent = d.t < 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to touchdown` : on
+      $('stage').textContent = mars ? `${story.name}, ${d.clock} UTC. Heard on the Earth 11 minutes later` : `${story.name}, mission clock ${d.clock}`
+      facts.splice(0, 3, ['Above the ground', d.high > 5000 ? `${number(d.high / 1000, 1)} km` : mars ? m(d.high) : `${m(d.high)}, ${number(d.high / .3048)} feet`], ['Still to go', d.way > 5000 ? `${number(d.way / 1000)} km` : m(d.way)], ['Comes down with', `${number(Math.abs(d.falls * 3.6), 1)} km/h`], ['Flies forward with', `${number(Math.abs(d.flies * 3.6), d.flies < 9 ? 1 : 0)} km/h`])
+    } else if (d) facts.splice(0, 1, [`${on} for`, d.t < 172800 ? `${number(d.t / 3600, 1)} hours` : `${number(d.t / 86400)} days`])
   } else if (t.past) facts.push([`Above ${t.past.replace('Comet ', '')}`, far(t.height)])
-  if (!t.mission.startsWith('apollo')) facts.push([t.past ? `Speed past ${t.past.replace('Comet ', '')}` : 'Speed past the Sun', t.speed < .01 ? `${number(t.speed * 1e5)} cm/s` : `${number(t.speed * 3600)} km/h`])
+  if (!lands()) facts.push([t.past ? `Speed past ${t.past.replace('Comet ', '')}` : 'Speed past the Sun', t.speed < .01 ? `${number(t.speed * 1e5)} cm/s` : `${number(t.speed * 3600)} km/h`])
   $('now4').replaceChildren(...facts.map(([a, b]) => { const d = el('div'); d.append(el('dt', a), el('dd', b)); return d }))
 }
 
@@ -1013,7 +1017,7 @@ for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () 
 
 // ---- under the hood
 
-const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], ground: ['Ground of the Moon', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], air: ['Air and hills', '#7fb0e8'], bang: ['Big Bang', '#ff9b5c'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], ground: ['Ground', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], air: ['Air and hills', '#7fb0e8'], bang: ['Big Bang', '#ff9b5c'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
 const curve = []
 let looked = performance.now()
 
