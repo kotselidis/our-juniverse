@@ -31,6 +31,13 @@ class PictureTest {
                 space.tell(Math.floor(at), 30, false);
                 space.frame(look);
                 space.tell(at, 30, false);
+            } else if (p[0].startsWith("hop:")) { // hop:60 is one minute after somebody took the lander, and the computer flies it
+                space.take(0);
+                space.frame(look);
+                space.steer(Pilot.Stick.FREE, true, true);
+                for (long end = System.nanoTime() + (long) (Double.parseDouble(p[0].substring(4)) * 1e9); System.nanoTime() < end;) {
+                    space.frame(look);
+                }
             } else if (p[0].startsWith("trip:")) { // trip:cassini:1.5
                 String[] t = p[0].split(":");
                 space.travel(t[1], Math.floor(Double.parseDouble(t[2])), 30, false);
@@ -39,7 +46,7 @@ class PictureTest {
             } else {
                 space.go(p[0]);
             }
-            for (int i = 0; i < 80; i++) {
+            for (int i = 0; i < 80 && !p[0].startsWith("hop:"); i++) {
                 space.frame(i == 50 && p.length > 1 ? new Space.Look(p.length > 2 ? Double.parseDouble(p[2]) : 0, p.length > 3 ? Double.parseDouble(p[3]) : 0, Double.parseDouble(p[1]), true, true) : look);
                 Thread.sleep(50);
             }
@@ -59,7 +66,7 @@ class PictureTest {
             frame.state().labels().forEach(l -> pen.drawString(l.name(), l.x(), l.y()));
             ImageIO.write(picture, "png", new File("target/pictures/" + p[0].replace(':', '-') + ".png"));
             System.out.printf("%s: %.1f ms, %s, %,.0f km away%n", place, each, frame.state().day(), frame.state().away());
-            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + space.meter());
+            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + frame.state().hop() + " " + space.meter());
         }
     }
 }

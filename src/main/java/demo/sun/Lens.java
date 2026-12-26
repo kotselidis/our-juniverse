@@ -26,7 +26,7 @@ final class Lens {
     static final int SUN = 2;
     private static final int GAS = 56; // steps through the gas
     private static final int GLOW = 14;
-    private static final float FINE = 2048f; // light is added up in whole numbers
+    static final float FINE = 2048f; // light is added up in whole numbers
     private static final float FAR = 1.0e20f;
     private static final float AU = 149597870.7f;
     private static final float PI = 3.14159265f;

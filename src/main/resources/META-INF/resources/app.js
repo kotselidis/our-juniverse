@@ -24,8 +24,8 @@ const send = wish => { if (socket?.readyState === WebSocket.OPEN) socket.send(JS
 function connect() {
   socket = new WebSocket(`ws://${location.host}/space`)
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); ask() } // the server may still be in the story of an older page
-  socket.onmessage = e => typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data)
+  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); if (hopping) take(); ask() } // the server may still be in the story of an older page
+  socket.onmessage = e => { waits = 0; typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data) }
   socket.onclose = e => {
     endTour()
     if (e.code === 4000) { $('said').textContent = 'The solar system moved to another tab. Reload this page to get it back.'; return }
@@ -34,7 +34,10 @@ function connect() {
   }
 }
 
+let waits = 0 // since when, if there is no answer yet
+setInterval(() => { if (waits && !document.hidden && performance.now() - waits > 10000) { waits = 0; socket.close() } }, 2000)
 function ask() {
+  waits = performance.now()
   send({ look: { ...hand, rocks: pressed('rocks'), lines: pressed('lines') } })
   hand.dx = hand.dy = hand.zoom = 0
 }
@@ -65,6 +68,7 @@ function hear(news) {
   $('day').textContent = state.day
   asteroids = news.rocks
   if (story) follow()
+  if (hopping) cockpit()
   $('count').textContent = (news.rocks ? `${number(news.rocks)} asteroids and comets on their real orbits, ${rate} pictures a second` : news.asteroids || 'Loading the asteroids') + `. ${far(state.away)} from ${label(state.target)}`
   const at = story ? -1 : PACES.findIndex(p => Math.abs(p[0] - Math.abs(state.pace)) < 1e-9)
   if (document.activeElement !== $('pace') && at >= 0) { $('pace').value = state.pace < 0 ? -at : at; fast() }
@@ -87,8 +91,8 @@ function names() {
   for (const l of state.labels) {
     let b = buttons.get(l.id)
     if (!b) {
-      b = el('button', l.name, { className: l.moon ? 'moon' : '' })
-      b.onclick = () => { if (l.id !== state.trip?.mission) visit(l.id) }
+      b = el('button', l.name, { className: l.moon ? 'moon' : '', id: `n-${l.id}` })
+      b.onclick = () => { if (l.id !== state.trip?.mission && !hopping) visit(l.id) }
       buttons.set(l.id, b); $('names').append(b)
     }
     here.add(l.id)
@@ -122,11 +126,12 @@ canvas.onpointerup = canvas.onpointercancel = e => {
     const { s, x, y } = fit()
     const px = (e.clientX - x) / s, py = (e.clientY - y) / s
     const hit = state.labels.filter(l => Math.hypot(l.cx - px, l.cy - py) < Math.max(12, l.r)).sort((a, b) => a.r - b.r)[0]
-    if (hit && hit.id !== state.trip?.mission) visit(hit.id)
+    if (hit && hit.id !== state.trip?.mission && !hopping) visit(hit.id)
   }
 }
 canvas.addEventListener('wheel', e => { e.preventDefault(); hand.zoom -= e.deltaY * (e.deltaMode ? 0.05 : 0.0022) }, { passive: false })
 canvas.onkeydown = e => {
+  if (hopping) return
   const step = { ArrowLeft: ['dx', .04], ArrowRight: ['dx', -.04], ArrowUp: ['dy', .04], ArrowDown: ['dy', -.04], '+': ['zoom', .15], '=': ['zoom', .15], '-': ['zoom', -.15] }[e.key]
   if (step) { hand[step[0]] += step[1]; e.preventDefault() }
 }
@@ -141,6 +146,7 @@ async function begin() {
 
 /** Flies there, and tells its story. @param tour true if nobody clicked */
 async function visit(id, tour = false) {
+  if (hopping) leaveHop()
   if (story) closeLife()
   if (!tour) endTour()
   quiet()
@@ -245,7 +251,7 @@ $('tour').onclick = () => {
 const pressed = id => $(id).getAttribute('aria-pressed') === 'true'
 for (const id of ['voice', 'music', 'rocks', 'lines']) $(id).onclick = () => {
   const on = !pressed(id); $(id).setAttribute('aria-pressed', on)
-  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
+  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (hopping) hush(); else if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
   if (id === 'music') { $('music').textContent = on ? 'Music on' : 'Music off'; tune() }
 }
 function fast() { const v = +$('pace').value, p = PACES[Math.abs(v)]; $('fast').textContent = p[1] + (v < 0 ? ', backwards' : '') }
@@ -371,6 +377,7 @@ let sun = null, trips = null // the life of the Sun, and the missions
 let story = null, playing = false, mine4 = 0, dragging = false, lasting = 20, shows = 0 // shows: the chapter on the page, which the picture may not have reached yet
 
 async function openLife(at) {
+  if (hopping) leaveHop()
   endTour(); ++telling; hush()
   $('panel').hidden = true
   sun ??= await (await fetch('/api/life')).json()
@@ -379,6 +386,7 @@ async function openLife(at) {
 
 /** Begins one of the stories: the life of the Sun, or a mission. */
 function open(what, at) {
+  if (hopping) leaveHop()
   story = what; quiet()
   for (const b of buttons.values()) b.remove()
   buttons.clear()
@@ -509,12 +517,14 @@ $('line').onkeydown = e => { if (e.key === 'ArrowRight') $('on').click(); if (e.
 for (const b of $('modes').children) b.onclick = () => {
   if (b.dataset.to === 'missions') { choose(); return }
   menu(false)
+  if (b.dataset.to === 'hop') { openHop(); return }
+  if (b.dataset.to === 'tonight' && hopping) { leaveHop(); send({ life: -1 }); return }
   b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'cloud' ? 0 : HEAVY)
 }
 
 // ---- space missions
 
-function menu(on) { $('missions').hidden = !on; $('modes').lastElementChild.setAttribute('aria-expanded', on) }
+function menu(on) { $('missions').hidden = !on; $('modes').querySelector('[data-to=missions]').setAttribute('aria-expanded', on) }
 
 async function choose() {
   if (!$('missions').hidden) { menu(false); return }
@@ -609,6 +619,153 @@ function diagram(s, none) {
   c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke()
 }
 
+// ---- land it yourself
+
+let scarce = false // fuel for one minute only
+let hopping = false, begun = false, auto = false, ended = false, landings = 0
+const keys = new Set()
+const KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS']
+const take = () => send({ hands: { take: true, begin: false, auto: false, ahead: 0, right: 0, up: 0, fuel: scarce ? 60 : 0 } })
+const axis = (more, less) => keys.has(more) - keys.has(less)
+const hands = () => { if (hopping && begun) send({ hands: { take: false, begin: true, auto, ahead: axis('ArrowUp', 'ArrowDown'), right: axis('ArrowRight', 'ArrowLeft'), up: axis('KeyW', 'KeyS'), fuel: 0 } }) }
+
+function openHop() {
+  if (story) closeLife()
+  endTour(); ++telling; hush(); quiet()
+  $('panel').hidden = true
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  hopping = true
+  document.body.classList.add('life', 'hopping')
+  $('hop').hidden = $('sticks').hidden = false
+  modes(4); $('modes').children[4].scrollIntoView({ inline: 'nearest', block: 'nearest' }); tune(); restart()
+}
+
+function leaveHop() {
+  hopping = begun = false; keys.clear(); radio.pause(); softer(false)
+  document.body.classList.remove('life', 'hopping')
+  $('hop').hidden = $('sticks').hidden = $('brief').hidden = true
+  $('said').textContent = ''
+  modes(0); tune()
+}
+
+function restart() {
+  $('brief').classList.remove('result'); $('hop').hidden = false
+  begun = ended = false; computer(false); keys.clear(); radio.pause(); softer(false)
+  take()
+  $('said').textContent = ''
+  $('brieftitle').textContent = 'You have control'
+  $('brieftext').textContent = 'This is where Neil Armstrong took over: about 140 meters up, and fast. The crater on your left is 165 meters wide, and its walls are steep. Find a flat place and set Eagle down before the fuel runs out.'
+  $('briefmore').replaceChildren(el('p', 'Green points: here a computer pilot could still land safely, from exactly where you are now. Red points: the ground is too steep. The GPU flies all 32,768 landings to the end, for every picture.'), el('p', 'Touch down slower than 2 m/s, almost without drifting, on a slope below 12 degrees.'))
+  $('keys').hidden = $('tank').hidden = false; $('fly').textContent = 'Take over'; $('watchit').textContent = 'Watch the computer land'
+  $('brief').hidden = false; $('fly').focus()
+}
+
+function takeOff(byComputer) {
+  $('brief').hidden = true; begun = true; computer(byComputer); document.activeElement?.blur()
+  if (pressed('voice')) {
+    if (!radio.src.endsWith('/api/radio/apollo11')) radio.src = '/api/radio/apollo11'
+    radio.onplaying = () => softer(true); radio.onerror = null; radio.volume = .8
+    radio.currentTime = state?.hop?.radio ?? 0
+    radio.play().catch(() => {})
+  }
+}
+function computer(on) { auto = on; $('auto').setAttribute('aria-pressed', on); hands() }
+$('fly').onclick = () => ended ? restart() : takeOff(false)
+$('watchit').onclick = () => ended ? leaveAnd('apollo11') : takeOff(true)
+for (const r of document.getElementsByName('tank')) r.onchange = () => { scarce = r.value === '60'; take() }
+$('again').onclick = () => restart()
+$('auto').onclick = () => { if (!begun) takeOff(true); else computer(!auto); document.activeElement?.blur() }
+
+/** From your landing to the real one. */
+async function leaveAnd(mission) {
+  trips ??= await (await fetch('/api/missions')).json()
+  open(trips.find(t => t.id === mission), 2)
+}
+
+function key(code, down) {
+  if (!KEYS.includes(code) || !begun || ended || keys.has(code) === down) return
+  down ? keys.add(code) : keys.delete(code)
+  if (down && auto) auto = false
+  $('auto').setAttribute('aria-pressed', auto); hands()
+}
+document.addEventListener('keydown', e => {
+  if (!hopping || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
+  if (KEYS.includes(e.code) && begun) { e.preventDefault(); key(e.code, true) }
+  if (e.code === 'KeyC' && begun && !ended && !e.repeat) computer(!auto)
+})
+document.addEventListener('keyup', e => key(e.code, false))
+addEventListener('blur', () => { if (keys.size) { keys.clear(); hands() } })
+for (const b of $('sticks').querySelectorAll('[data-key]')) {
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); key(b.dataset.key, true) }
+  b.onpointerup = b.onpointercancel = () => key(b.dataset.key, false)
+}
+
+const meters = n => `${number(n, n < 20 ? 1 : 0)} m`
+function gauge(id, text, bad) { const g = $(id); g.lastElementChild.textContent = text; g.classList.toggle('bad', bad) }
+
+/** Shows the instruments. */
+function cockpit() {
+  const h = state.hop
+  if (!h || h.begun !== begun && !h.end) return // a picture from before
+  if (h.end && !ended && begun) finished(h)
+  const drift = Math.hypot(h.flies, h.slides), low = h.high < 30
+  $('high').textContent = h.end ? 'On the ground' : meters(h.high)
+  gauge('g-falls', `${number(h.falls, 1)} m/s`, h.end ? h.end === 'HARD' : h.falls > (low ? 2 : 1 + h.high / 8))
+  gauge('g-slides', h.end ? '0 m/s' : `${number(drift, 1)} m/s`, low && drift > 1.2 && !h.end)
+  gauge('g-steep', `${number(h.steep, 0)}°`, h.steep > 12)
+  gauge('g-away', meters(h.away), false)
+  if (!h.end) {
+    landings = h.ends.reduce((a, b) => a + b, 0)
+    $('safe').textContent = number(h.ends[1]); $('safebar').style.width = `${100 * h.ends[1] / (landings || 1)}%`
+    $('safebar').parentElement.parentElement.classList.toggle('bad', h.ends[1] === 0)
+  }
+  $('fuel').textContent = h.hovers > 0 ? `${number(h.hovers)} s` : 'Empty'
+  $('fuelbar').style.width = `${100 * h.hovers / h.full}%`
+  $('fuelbar').parentElement.parentElement.classList.toggle('bad', h.hovers < 30)
+  $('hopnote').textContent = h.end || !begun ? '' : h.hovers <= 0 ? 'The fuel is gone. You are falling.' : h.ends[1] === 0 ? 'The computer finds no safe landing any more.' : h.auto ? 'The computer flies. Press a key to take over.' : h.hovers < 30 ? 'Land now.' : ''
+  cross(h)
+  const t = state.trip?.down, words = begun && t?.words ? `1969, ${t.who}: ${t.words}` : ''
+  if (!ended && $('said').textContent !== words) $('said').textContent = words
+  if (!radio.paused) {
+    if (t?.t > 30) { radio.pause(); softer(false) } else if (!radio.seeking && radio.readyState > 0 && Math.abs(radio.currentTime - h.radio) > .5) radio.currentTime = h.radio
+  }
+}
+
+/** Seen from above: where the lander drifts to. Inside the ring it may touch down. */
+function cross(h) {
+  const c = $('cross').getContext('2d'), M = 120, size = v => Math.sign(v) * Math.sqrt(Math.min(25, Math.abs(v)) / 25) * 104
+  c.clearRect(0, 0, 240, 240); c.lineWidth = 2; c.strokeStyle = '#ffffff30'
+  c.beginPath(); c.arc(M, M, 106, 0, 7); c.moveTo(M, 14); c.lineTo(M, 226); c.moveTo(14, M); c.lineTo(226, M); c.stroke()
+  const drift = Math.hypot(h.flies, h.slides), good = drift < 1.22, r = size(drift), x = drift ? M + r * h.slides / drift : M, y = drift ? M - r * h.flies / drift : M
+  c.strokeStyle = '#4fd08a'; c.lineWidth = 3; c.beginPath(); c.arc(M, M, size(1.22), 0, 7); c.stroke()
+  c.strokeStyle = c.fillStyle = good ? '#4fd08a' : '#ffc46b'; c.beginPath(); c.moveTo(M, M); c.lineTo(x, y); c.stroke()
+  c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill()
+  const to = h.away < 2 ? '' : `Armstrong's spot is ${meters(Math.abs(h.west))} ${h.west > 0 ? 'ahead' : 'behind you'}${Math.abs(h.north) > 2 ? `, ${meters(Math.abs(h.north))} to the ${h.north > 0 ? 'right' : 'left'}` : ''}.`
+  $('crosstext').textContent = h.end ? '' : `${good ? 'Hardly any drift.' : Math.abs(h.flies) > Math.abs(h.slides) ? h.flies > 0 ? 'You drift forward. ↓ brakes.' : 'You drift back. ↑ stops it.' : h.slides > 0 ? 'You drift right. ← stops it.' : 'You drift left. → stops it.'} ${to}`
+}
+
+function finished(h) {
+  ended = true; keys.clear()
+  const slides = state.hop.touched
+  const [title, text] = {
+    SAFE: ['The Eagle has landed', h.helped && auto ? 'The computer did it. Now you.' : h.away < 10 ? 'Right where Armstrong did.' : h.hovers < 15 ? 'With the last drops of fuel.' : 'Everybody is safe.'],
+    HARD: ['Too hard', 'The legs gave way. They were made for 3 m/s at most, and for less if it drifts.'],
+    SLIDES: ['Too fast over the ground', 'The feet caught the ground, and the lander fell over. It may drift with 1.2 m/s at most.'],
+    STEEP: ['Too steep', 'The lander could fall over on this slope, or never start again. 12 degrees is the most.']
+  }[h.end]
+  $('brieftitle').textContent = title; $('brieftext').textContent = text
+  const row = (a, b, c) => { const r = el('tr'), th = el('th', a); th.scope = 'row'; r.append(th, el('td', b), el('td', c)); return r }
+  const t = el('table'), top = el('tr'); top.append(el('td'), el('th', 'You'), el('th', 'Armstrong')); t.append(top,
+    row('Came down with', `${number(h.falls, 1)} m/s`, '0.5 m/s'), row('Drifted with', `${number(slides, 1)} m/s`, '0.6 m/s'),
+    row('Fuel left for', `${number(h.hovers)} s${h.full < 100 ? ` of ${number(h.full)}` : ''}`, '45 s'), row('Time', clock(h.time), '2:18'), row('Slope', `${number(h.steep, 0)}°`, ''), row('From his spot', meters(h.away), ''))
+  $('briefmore').replaceChildren(t); if (h.helped && !auto) $('briefmore').append(el('p', 'The computer flew a part of the way.'))
+  $('keys').hidden = $('tank').hidden = true; $('fly').textContent = 'Try again'; $('watchit').textContent = 'Watch the real landing'
+  $('said').textContent = ''
+  setTimeout(() => { if (hopping && ended) { $('brief').classList.add('result'); $('hop').hidden = true; $('brief').hidden = false; $('fly').focus() } }, h.end === 'SAFE' ? 1800 : 3600)
+}
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
 // ---- music, made by the server
 
 let sound = null, volume = null, song = '', running = null
@@ -617,7 +774,7 @@ const songs = new Map()
 /** Plays the right piece, or none. Browsers only allow it after a first click. */
 async function tune() {
   if (!sound) return
-  const want = pressed('music') ? story ? 'life' : 'tonight' : ''
+  const want = pressed('music') ? story || hopping ? 'life' : 'tonight' : ''
   if (want === song) return
   song = want
   const now = sound.currentTime
@@ -646,7 +803,7 @@ for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () 
 
 // ---- under the hood
 
-const STEPS = { paint: ['Worlds and light', '#ffc46b'], ground: ['Ground of the Moon', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], ground: ['Ground of the Moon', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
 const curve = []
 let looked = performance.now()
 
@@ -674,9 +831,9 @@ function engine(t) {
   c.lineTo(300, 76); c.closePath(); c.fillStyle = '#ffc46b55'; c.fill()
   c.beginPath(); curve.forEach((v, i) => c.lineTo(300 - (curve.length - 1 - i) * 5, 74 - v * .7)); c.strokeStyle = '#ffc46b'; c.lineWidth = 2.5; c.stroke()
   const orbits = t.orbits * rate
-  rows('numbers', [['Orbits solved', orbits ? `${number(orbits / 1e6)} million/s` : 'none now'], t.gpu.memory > 0 && ['GPU memory in use', mb(t.gpu.memory)], ['Pictures to the browser', `${number(flow / 1e6)} MB/s`]])
+  rows('numbers', [hopping && !state?.hop?.end ? ['Landings flown to the end', `${number(landings * rate / 1e6, 1)} million/s`] : ['Orbits solved', orbits ? `${number(orbits / 1e6)} million/s` : 'none now'], t.gpu.memory > 0 && ['GPU memory in use', mb(t.gpu.memory)], ['Pictures to the browser', `${number(flow / 1e6)} MB/s`]])
   const time = { ...t.steps }
-  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0)
+  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.fly = (time.fly ?? 0) + (time.mark ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0)
   const parts = Object.entries(STEPS).map(([id, [name, color]]) => ({ name, color, ms: time[id] ?? 0 })), all = parts.reduce((a, p) => a + p.ms, 0)
   $('frame').textContent = `${number(all, 1)} ms`
   $('bar').replaceChildren(...parts.map(p => { const d = el('div', null, { title: `${p.name}: ${p.ms.toFixed(2)} ms` }); d.style.cssText = `flex:${p.ms / (all || 1)} 0 0;background:${p.color}`; return d }))

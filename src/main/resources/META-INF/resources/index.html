@@ -12,7 +12,7 @@
 <div id="names" aria-label="Worlds in the picture"></div>
 
 <nav id="modes" aria-label="What to see">
-  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="cloud">The life of the Sun</button><button data-to="heavy">If it were 20 times heavier</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button>
+  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="cloud">The life of the Sun</button><button data-to="heavy">If it were 20 times heavier</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button><button data-to="hop">Land it yourself</button>
 </nav>
 
 <section id="missions" aria-label="Space missions" hidden></section>
@@ -42,6 +42,37 @@
   <button id="shot" hidden><img alt=""><small></small></button>
   <p id="maptext">Hot stars are on the left, bright ones at the top. The line is the way of this star through its life.</p>
 </aside>
+
+<section id="hop" aria-label="Your flight" hidden>
+  <p id="hopwhat">Height above the ground</p>
+  <p id="high"></p>
+  <dl id="gauges">
+    <div id="g-falls"><dt>Coming down</dt><dd></dd></div>
+    <div id="g-slides"><dt>Along the ground</dt><dd></dd></div>
+    <div id="g-steep"><dt>Slope below you</dt><dd></dd></div>
+    <div id="g-away"><dt>To Armstrong's spot</dt><dd></dd></div>
+  </dl>
+  <div class="row"><canvas id="cross" width="240" height="240" role="img" aria-label="Which way you drift, seen from above"></canvas><p id="crosstext"></p></div>
+  <div class="tank"><span>Fuel</span><b id="fuel"></b><i><i id="fuelbar"></i></i></div>
+  <div class="tank"><span>Safe landings still possible</span><b id="safe"></b><i><i id="safebar"></i></i></div>
+  <p id="hopnote"></p>
+</section>
+
+<section id="brief" aria-label="Land it yourself" hidden>
+  <h2 id="brieftitle"></h2>
+  <p id="brieftext"></p>
+  <div id="briefmore"></div>
+  <div class="keys" id="keys">
+    <div><span><kbd>↑</kbd> <kbd>↓</kbd></span>lean forward, lean back to brake</div>
+    <div><span><kbd>←</kbd> <kbd>→</kbd></span>lean to the left or right</div>
+    <div><span><kbd>W</kbd> <kbd>S</kbd></span>more engine, or less: come down slower or faster</div>
+    <div><span><kbd>C</kbd></span>let the computer fly, and take over again</div>
+  </div>
+  <fieldset id="tank"><legend>Fuel</legend>
+    <label><input type="radio" name="tank" value="0" checked> as in 1969</label><label><input type="radio" name="tank" value="60"> hard: for only 60 seconds</label>
+  </fieldset>
+  <div id="briefdo"><button id="fly" class="main">Take over</button><button id="watchit">Watch the computer land</button></div>
+</section>
 
 <section id="tech" aria-label="Technology">
   <button id="techhead" aria-expanded="true"><span>Under the hood</span><b id="techshort"></b></button>
@@ -87,6 +118,11 @@
   <div id="time">
     <div class="group tonight"><b id="day"></b><button id="now">Now</button><button id="eclipse">Next solar eclipse</button></div>
     <label class="group tonight"><input id="pace" type="range" min="-9" max="9" step="1" value="1" aria-label="How fast time passes"><output id="fast">Real time</output></label>
+    <div class="group" id="sticks" hidden>
+      <button data-key="ArrowLeft" aria-label="Lean left">←</button><button data-key="ArrowUp" aria-label="Lean forward">↑</button><button data-key="ArrowDown" aria-label="Lean back">↓</button><button data-key="ArrowRight" aria-label="Lean right">→</button>
+      <button data-key="KeyW">Slower down</button><button data-key="KeyS">Faster down</button>
+      <button id="auto" aria-pressed="false">Computer</button><button id="again">Start again</button>
+    </div>
     <div class="group" id="play" hidden><button id="pause" class="main">Pause</button><button id="back">Previous</button><button id="on">Next</button></div>
     <div class="group"><button id="tour" class="main">Grand Tour</button><button id="voice" aria-pressed="true">Voice on</button><button id="music" aria-pressed="true">Music on</button><button id="rocks" aria-pressed="true">Asteroids</button><button id="lines" aria-pressed="true">Orbits</button><button id="thanks">Credits</button></div>
   </div>

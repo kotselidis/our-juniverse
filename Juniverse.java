@@ -16,6 +16,7 @@
 //SOURCES src/main/java/demo/sun/Engine.java
 //SOURCES src/main/java/demo/sun/Facts.java
 //SOURCES src/main/java/demo/sun/Flight.java
+//SOURCES src/main/java/demo/sun/Futures.java
 //SOURCES src/main/java/demo/sun/Guide.java
 //SOURCES src/main/java/demo/sun/Landing.java
 //SOURCES src/main/java/demo/sun/Lens.java
@@ -27,6 +28,7 @@
 //SOURCES src/main/java/demo/sun/Missions.java
 //SOURCES src/main/java/demo/sun/Music.java
 //SOURCES src/main/java/demo/sun/Orbit.java
+//SOURCES src/main/java/demo/sun/Pilot.java
 //SOURCES src/main/java/demo/sun/Planets.java
 //SOURCES src/main/java/demo/sun/Rocks.java
 //SOURCES src/main/java/demo/sun/Sites.java

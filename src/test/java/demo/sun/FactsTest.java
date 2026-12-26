@@ -36,4 +36,11 @@ class FactsTest {
         assertEquals(0, Guide.end("It is 4.5 AU away."));
         assertEquals("It is big.", Guide.clean("<think>\n\n</think>\n**It** is  big."));
     }
+
+    @Test
+    void pastedPathsAreUnderstood() {
+        String home = System.getProperty("user.home");
+        assertEquals(java.nio.file.Path.of(home + "/models/a b.gguf"), Guide.path(" '~/models/a\\ b.gguf' "));
+        assertEquals(java.nio.file.Path.of(home + "\\models\\a.gguf"), Guide.path("\"~\\models\\a.gguf\""));
+    }
 }

@@ -121,7 +121,7 @@ public class Guide {
 
     /** People paste paths with quotes around them, or the way a terminal writes them. */
     static Path path(String text) {
-        return Path.of(text.strip().replaceAll("^(['\"])(.*)\\1$", "$2").replace("\\ ", " ").replaceFirst("^~(?=/)", System.getProperty("user.home")));
+        return Path.of(text.strip().replaceAll("^(['\"])(.*)\\1$", "$2").replace("\\ ", " ").replaceFirst("^~(?=[/\\\\])", java.util.regex.Matcher.quoteReplacement(System.getProperty("user.home"))));
     }
 
     private void open(Path path) throws Exception {

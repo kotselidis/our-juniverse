@@ -21,7 +21,11 @@ public class SpaceSocket {
     private static final Logger LOG = Logger.getLogger("Space");
 
     /** One of them: a look, which asks for a picture; the id of a world to fly to; how many days pass in a second; a Julian day; now; the next eclipse; or a moment in the life of the Sun, with the seconds for its chapter, and whether it goes on, or a moment of a mission. Below 0 it is tonight again. */
-    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission) {
+    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission, Hands hands) {
+    }
+
+    /** Somebody flies the lander of Apollo 11. @param take true to get it anew @param begin true to start the clock @param auto the computer flies @param fuel for how many seconds, or 0 for as much as in 1969 */
+    public record Hands(boolean take, boolean begin, boolean auto, double ahead, double right, double up, double fuel) {
     }
 
     /** @param doing while it starts @param asteroids what they are doing, if they are not here yet */
@@ -61,6 +65,12 @@ public class SpaceSocket {
             send(from, new News(true, null, frame.state(), space.count(), space.asteroids()));
             if (from.isOpen()) {
                 show(from, Buffer.buffer(frame.picture()));
+            }
+        } else if (wish.hands != null) {
+            if (wish.hands.take) {
+                space.take(Math.clamp(wish.hands.fuel, 0, 600));
+            } else {
+                space.steer(new Pilot.Stick(Math.clamp(wish.hands.ahead, -1, 1), Math.clamp(wish.hands.right, -1, 1), Math.clamp(wish.hands.up, -1, 1)), wish.hands.begin, wish.hands.auto);
             }
         } else if (wish.go != null) {
             space.go(wish.go);

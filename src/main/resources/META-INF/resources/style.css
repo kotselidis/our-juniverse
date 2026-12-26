@@ -168,6 +168,49 @@ dialog::backdrop { background: #000a; }
 #big div { padding: 12px 18px 16px; max-width: 90ch; max-height: 20vh; overflow: auto; }
 #big #closebig { position: absolute; right: 10px; top: 10px; background: #000b; }
 
+#hop { position: fixed; left: 20px; top: 58px; width: 316px; background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 14px; }
+#hopwhat { color: var(--dim); }
+#high { font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 12px 0; }
+#gauges dt { color: var(--dim); font-size: 13px; line-height: 1.3; }
+#gauges dd { font-size: 19px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+#hop .bad dd, #hop .bad b { color: #ff8b6b; }
+#hop .row { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+#cross { width: 120px; height: 120px; flex: none; }
+#crosstext { font-size: 13.5px; line-height: 1.4; }
+.tank { display: grid; grid-template-columns: 1fr auto; margin-top: 8px; font-size: 14px; }
+.tank span { color: var(--dim); }
+.tank b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tank > i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #ffffff24; overflow: hidden; margin-top: 3px; }
+.tank i i { display: block; height: 100%; background: #4fd08a; }
+.tank.bad i i { background: #ff8b6b; }
+#hopnote { min-height: 23px; margin-top: 9px; color: var(--sun); line-height: 1.4; }
+#brief { position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%); width: min(540px, calc(100vw - 24px)); max-height: calc(100vh - 150px); overflow: auto; background: #0b0c0fee; border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px 24px; z-index: 4; }
+#brief h2 { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+#brieftext { font-size: 17px; margin-top: 8px; }
+#briefmore p { margin-top: 10px; color: #cfc9ba; }
+#briefmore table { border-collapse: collapse; width: 100%; margin-top: 14px; font-variant-numeric: tabular-nums; }
+#briefmore th, #briefmore td { text-align: left; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); font-weight: 400; }
+#briefmore tr:first-child > * { border-top: 0; color: var(--dim); }
+#briefmore tr > td:nth-child(2) { font-weight: 600; }
+.keys { display: grid; gap: 7px; margin-top: 16px; }
+.keys div { display: grid; grid-template-columns: 78px 1fr; align-items: baseline; }
+kbd { font: inherit; font-size: 13px; border: 1px solid #ffffff44; border-radius: 5px; padding: 1px 8px; background: #ffffff12; }
+#tank { display: flex; flex-wrap: wrap; gap: 4px 20px; border: 0; margin: 16px 0 0; padding: 0; }
+#tank legend { float: left; width: 78px; padding: 0; margin-right: -20px; }
+#tank input { accent-color: var(--sun); margin: 0 6px 0 0; }
+#tank label { cursor: pointer; }
+#brief.result { left: 20px; top: 58px; transform: none; width: min(400px, calc(100vw - 24px)); padding: 16px 20px 20px; }
+#briefdo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+#briefdo button { padding: 8px 18px; }
+#sticks button { touch-action: none; user-select: none; }
+#sticks button[aria-pressed=false] { text-decoration: none; color: inherit; }
+#sticks button[aria-pressed=true] { border-color: var(--sun); color: var(--sun); }
+body.hopping #said { width: fit-content; background: #000a; border-radius: 8px; padding: 6px 16px; }
+body.hopping #said:empty { visibility: hidden; }
+body.hopping #rocks, body.hopping #lines { display: none; }
+#names button#n-armstrong { color: #9fe6ff; }
+
 @media (max-width: 900px) {
   header { right: 12px; left: 12px; top: 72px; width: auto; }
   body.life #tech { display: none; }
@@ -178,6 +221,22 @@ dialog::backdrop { background: #000a; }
   #tech:has([aria-expanded=true]) { left: 12px; width: auto; max-height: 50vh; z-index: 4; }
   #star { left: 12px; top: 112px; width: 230px; }
   #map, #maptext, #shot { display: none; }
+  #hop { left: 12px; top: 112px; width: 216px; padding: 8px 12px; }
+  #hop .row, #g-away { display: none; }
+  #modes { overflow-x: auto; scrollbar-width: none; }
+  #modes button { white-space: nowrap; flex: none; }
+  header { top: 60px; }
+  body.hopping header, #hopwhat { display: none; }
+  #hop { top: 54px; right: 12px; width: auto; }
+  #high { font-size: 28px; }
+  #gauges { grid-template-columns: repeat(3, 1fr); margin: 4px 0; }
+  #gauges dd { font-size: 16px; }
+  .tank { margin-top: 4px; font-size: 13px; }
+  #hopnote { margin-top: 4px; font-size: 14px; }
+  #brief { top: 54px; transform: translate(-50%, 0); padding: 16px 18px; max-height: calc(100vh - 74px); }
+  #brief.result { left: 12px; top: 54px; }
+  #brieftext { font-size: 15.5px; }
+  #sticks { flex-wrap: wrap; justify-content: center; }
   #missions { grid-template-columns: 1fr; }
   body.life #said { font-size: 14px; }
   #panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 268px; max-height: 36vh; }
