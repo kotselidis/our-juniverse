@@ -6,7 +6,7 @@ const PACES = [[0, 'Time stands still'], [1 / 86400, 'Real time'], [MINUTE, '1 m
 const TOUR = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'phobos', 'ceres', 'jupiter', 'io', 'europa', 'ganymede', 'callisto', 'saturn', 'enceladus', 'titan', 'iapetus', 'uranus', 'miranda', 'neptune', 'triton', 'pluto', 'charon', '67p']
 const ROW = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'ceres', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'eris', 'halley']
 
-let socket, next = null, state = null, started = false
+let socket, state = null, started = false
 const hand = { dx: 0, dy: 0, zoom: 0 }
 let frames = 0, since = performance.now(), rate = 0
 let shown = null // the world in the panel
@@ -25,41 +25,79 @@ function connect() {
   socket = new WebSocket(`ws://${location.host}/space`)
   socket.binaryType = 'arraybuffer'
   socket.onopen = () => { tale(story ? where() : -1, lasting, playing); if (hopping) take(); if (watching && night) send({ stand: night }); ask() } // the server may still be in the story of an older page
-  socket.onmessage = e => { waits = 0; typeof e.data === 'string' ? hear(JSON.parse(e.data)) : arrive(e.data) }
+  socket.onmessage = e => { waits = 0; typeof e.data === 'string' ? soon(JSON.parse(e.data)) : arrive(e.data) }
   socket.onclose = e => {
     endTour()
     if (e.code === 4000) { $('said').textContent = 'The solar system moved to another tab. Reload this page to get it back.'; return }
     $('said').textContent = 'Connection lost. Trying again.'
-    next = null; setTimeout(connect, 2000)
+    waiting.length = coming.length = 0; setTimeout(connect, 2000)
   }
 }
 
 let waits = 0 // since when, if there is no answer yet
 setInterval(() => { if (waits && !document.hidden && performance.now() - waits > 10000) { waits = 0; socket.close() } }, 2000)
+const waiting = [] // pictures that are ready before their moment
+const coming = [] // the moments of those that the server draws, or sends: up to two
+let news = null // what belongs to the picture that comes next
+let due = 0 // for which moment we asked last
+let blinked = performance.now(), tick = 1000 / 60 // when the screen was refreshed, and how often it is
+let every = 1, calm = 0, patience = 45 // a new picture with each refresh, or with each second one, and so on
+const ticks = [], costs = [], lates = []
+const nth = (all, part) => [...all].sort((a, b) => a - b)[Math.floor(all.length * part)]
+
+/** Asks for the picture of a certain moment, a bit ahead. So everything moves evenly, also if one of them takes longer. */
 function ask() {
-  waits = performance.now()
-  send({ look: { ...hand, rocks: pressed('rocks'), lines: pressed('lines') } })
+  const now = performance.now(), soonest = Math.max(due + every * tick, now + (costs.length ? nth(costs, .5) : 0) * (1 + coming.length))
+  due = blinked + Math.max(1, Math.round((soonest - blinked) / tick)) * tick
+  waits = now; coming.push(due)
+  send({ look: { ...hand, rocks: pressed('rocks'), lines: pressed('lines'), at: due } })
   hand.dx = hand.dy = hand.zoom = 0
 }
 
-/** Shows a picture with the next refresh of the screen, and lets the server draw another one meanwhile. */
-function arrive(bytes) {
-  const behind = next !== null
-  seenBytes += bytes.byteLength
-  next = bytes
-  if (behind) return
-  ask()
-  requestAnimationFrame(() => {
-    if (!next) return // the connection broke meanwhile
-    const late = next !== bytes
-    pen.putImageData(new ImageData(new Uint8ClampedArray(next), canvas.width, canvas.height), 0, 0)
-    next = null; frames++
-    names()
-    const now = performance.now()
-    if (now - since > 1000) { rate = Math.round(frames * 1000 / (now - since)); frames = 0; since = now }
-    if (late) ask()
-  })
+/** One picture waits, and two are on their way. */
+function more() { if (coming.length < 2 && coming.length + waiting.length < 3) ask() }
+
+/** Finds the fastest rhythm that this computer can keep: at most 60 pictures a second, because more only heat it. An even one looks better than a fast one that stumbles. @param took ms to draw a picture @param late whether it missed its moment */
+function rhythm(took, late) {
+  costs.push(took); if (costs.length > 24) costs.shift()
+  lates.push(late); if (lates.length > 30) lates.shift()
+  if (costs.length < 8) return
+  const typical = nth(costs, .75), least = Math.max(1, Math.round(16.5 / tick)), most = Math.max(least, Math.round(100 / tick))
+  const need = more => Math.min(most, Math.max(least, Math.ceil((typical + more) / tick)))
+  if (every < least) every = least
+  else if (need(.3) > every || every < most && lates.filter(Boolean).length > 3) {
+    if (calm < 0) patience = Math.min(patience * 3, 1200) // the last try was too fast, so the next one can wait
+    every = Math.max(need(.3), every + 1); calm = lates.length = 0
+  } else if (need(1) < every) { if (++calm > patience) { every--; calm = -200; lates.length = 0 } }
+  else if (calm < 0) { if (++calm === 0) patience = 45 } else calm = 0
 }
+
+function soon(told) { if (told.ready) news = told; else { coming.length = 0; hear(told) } }
+
+function arrive(bytes) {
+  seenBytes += bytes.byteLength
+  if (!coming.length) return
+  waiting.push({ due: coming.shift(), bytes, news })
+  more()
+}
+
+/** With each refresh of the screen: shows the picture of this moment. */
+function refresh(now) {
+  requestAnimationFrame(refresh)
+  if (now - blinked > 3 && now - blinked < 40) { ticks.push(now - blinked); if (ticks.length > 40) ticks.shift(); if (ticks.length > 9) tick = nth(ticks, .5) }
+  blinked = now
+  let p = null
+  while (waiting.length && waiting[0].due < now + tick / 2) p = waiting.shift()
+  if (!p) return
+  pen.putImageData(new ImageData(new Uint8ClampedArray(p.bytes), canvas.width, canvas.height), 0, 0)
+  frames++
+  rhythm(p.news.took, now - p.due > tick * .6)
+  hear(p.news)
+  names()
+  if (now - since > 1000) { rate = Math.round(frames * 1000 / (now - since)); frames = 0; since = now }
+  more()
+}
+requestAnimationFrame(refresh)
 
 function hear(news) {
   if (!news.ready) { $('said').textContent = news.doing; setTimeout(ask, 400); return }

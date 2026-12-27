@@ -20,7 +20,7 @@ final class Lens {
     static final int PARTS = 6; // of a spacecraft that comes apart
     static final int JEZERO = 6; // the landing site on Mars
     static final int CRAFT = 32; // of a spacecraft, in meters: 1 if there is one, its place (1-3), its axes (4-12), radius (13), its boxes (14, 15), where the Sun is, in its axes (16-18), how much light (19), where the light of a planet comes from (20-22), and its color (23-25), from the camera (26), and whether its gold is foil (27)
-    static final int PLACE = 56; // a landing site: 1 if the camera is near one, the camera (1-3), east, north and up (4-12), the Sun (13-15), which one (16), light (17), the lander (18-20), its radius (21), its axes (22-30), dust (31), seconds (32), 1 if there is air (33), its boxes (34, 35), a second part with a shadow: its place, radius, axes and boxes (40-54)
+    static final int PLACE = 60; // a landing site: 1 if the camera is near one, the camera (1-3), east, north and up (4-12), the Sun (13-15), which one (16), light (17), the lander (18-20), its radius (21), its axes (22-30), dust (31), seconds (32), 1 if there is air (33), its boxes (34, 35), a second part with a shadow: its place, radius, axes and boxes (40-54)
     static final int TRAIL = 4; // place, strength
     static final int SMALL = 4; // the glow is made at a quarter of the size
     static final int PLAIN = 0;
@@ -523,15 +523,37 @@ final class Lens {
         }
     }
 
-    /** The first triangle that a ray meets, or -1. The boxes are in such an order that no stack is needed: each one knows which one comes next if the ray misses it. */
-    static int meet(FloatArray nodes, FloatArray triangles, int from, int to, float ox, float oy, float oz, float dx, float dy, float dz) {
+    /** The GPU works on 32 pixels at once, and the slowest one decides. In a tile of 8 by 4 they need about the same time, and in a strip of a row often not. The width has to be a multiple of 8, and the height of 4. */
+    static int tiled(int id, int width) {
+        int tile = id / 32;
+        int in = id - tile * 32;
+        int wide = width / 8;
+        int row = tile / wide;
+        return (row * 4 + in / 8) * width + (tile - row * wide) * 8 + in % 8;
+    }
+
+    /** Which order of the boxes is the best one for a ray: the one that begins where the ray comes from. */
+    static int way(float dx, float dy, float dz) {
+        return (dx < 0f ? 1 : 0) + (dy < 0f ? 2 : 0) + (dz < 0f ? 4 : 0);
+    }
+
+    /** The first triangle that a ray meets, or -1. The boxes are in such an order that no stack is needed: each one knows which one comes next if the ray misses it. @param guess a triangle that the ray may well meet, or -1: then everything behind it needs no look */
+    static int meet(FloatArray nodes, FloatArray triangles, int from, int to, int guess, float ox, float oy, float oz, float dx, float dy, float dz) {
         float ix = 1f / (TornadoMath.abs(dx) < 1.0e-7f ? 1.0e-7f : dx);
         float iy = 1f / (TornadoMath.abs(dy) < 1.0e-7f ? 1.0e-7f : dy);
         float iz = 1f / (TornadoMath.abs(dz) < 1.0e-7f ? 1.0e-7f : dz);
         float best = FAR;
         int found = -1;
-        int node = from;
-        while (node < to) {
+        if (guess >= 0) {
+            float t = cross(triangles, guess, ox, oy, oz, dx, dy, dz);
+            if (t > 0f) {
+                best = t;
+                found = guess;
+            }
+        }
+        int node = from + way(dx, dy, dz) * (to - from);
+        int end = node + to - from;
+        while (node < end) {
             int at = node * Crafts.NODE;
             float ax = (nodes.get(at) - ox) * ix;
             float bx = (nodes.get(at + 3) - ox) * ix;
@@ -553,6 +575,42 @@ final class Lens {
                     }
                 }
                 node = node + 1;
+            } else {
+                node = (int) nodes.get(at + 6);
+            }
+        }
+        return found;
+    }
+
+    /** A triangle in the way of a ray to the Sun, or -1. It does not matter what comes first, so the first one that is found is enough. @param guess where to look first, or -1 */
+    static int blocked(FloatArray nodes, FloatArray triangles, int from, int to, int guess, float ox, float oy, float oz, float dx, float dy, float dz) {
+        float ix = 1f / (TornadoMath.abs(dx) < 1.0e-7f ? 1.0e-7f : dx);
+        float iy = 1f / (TornadoMath.abs(dy) < 1.0e-7f ? 1.0e-7f : dy);
+        float iz = 1f / (TornadoMath.abs(dz) < 1.0e-7f ? 1.0e-7f : dz);
+        int found = guess >= 0 && cross(triangles, guess, ox, oy, oz, dx, dy, dz) > 0f ? guess : -1;
+        int node = from + way(dx, dy, dz) * (to - from);
+        int end = found >= 0 ? node : node + to - from;
+        while (node < end) {
+            int at = node * Crafts.NODE;
+            float ax = (nodes.get(at) - ox) * ix;
+            float bx = (nodes.get(at + 3) - ox) * ix;
+            float ay = (nodes.get(at + 1) - oy) * iy;
+            float by = (nodes.get(at + 4) - oy) * iy;
+            float az = (nodes.get(at + 2) - oz) * iz;
+            float bz = (nodes.get(at + 5) - oz) * iz;
+            float in = TornadoMath.max(TornadoMath.max(TornadoMath.min(ax, bx), TornadoMath.min(ay, by)), TornadoMath.max(TornadoMath.min(az, bz), 0f));
+            float out = TornadoMath.min(TornadoMath.min(TornadoMath.max(ax, bx), TornadoMath.max(ay, by)), TornadoMath.max(az, bz));
+            if (in <= out) {
+                int leaf = (int) nodes.get(at + 7);
+                int count = leaf & 7;
+                int first = leaf >> 3;
+                for (int i = 0; i < count; i++) {
+                    float t = cross(triangles, first + i, ox, oy, oz, dx, dy, dz);
+                    if (t > 0f && t < FAR) {
+                        found = first + i;
+                    }
+                }
+                node = found >= 0 ? end : node + 1;
             } else {
                 node = (int) nodes.get(at + 6);
             }
@@ -655,13 +713,23 @@ final class Lens {
         return ((a * (1f - fx) + b * fx) * (1f - fy) + (c * (1f - fx) + d * fx) * fy) / 255f;
     }
 
+    /** The square of how far a point is at least from what lies in a cell beside it: all of it has its middle between 0.2 and 0.8. @param at where the point is in its own cell, from 0 to 1 @param cell -1, 0 or 1 */
+    static float beside(float at, int cell) {
+        float off = TornadoMath.max(0f, TornadoMath.max(cell + 0.2f - at, at - cell - 0.8f));
+        return off * off;
+    }
+
     /** Small craters that no camera in orbit can see: how high the ground is because of them, in m. One may be in each cell. @param wide of a cell */
     static float dents(float x, float y, float wide) {
         int cx = (int) TornadoMath.floor(x / wide);
         int cy = (int) TornadoMath.floor(y / wide);
         float h = 0f;
-        for (int j = -1; j <= 1; j++) {
-            for (int i = -1; i <= 1; i++) {
+        float fx = x / wide - cx;
+        float fy = y / wide - cy;
+        for (int cell = 0; cell < 9; cell++) {
+            int j = cell / 3 - 1;
+            int i = cell - cell / 3 * 3 - 1;
+            if (beside(fx, i) + beside(fy, j) < 0.4957f) { // the largest crater reaches 0.704 of a cell
                 float size = hash(cx + i + 71, cy + j - 13);
                 float r = wide * (0.08f + 0.36f * size * size * size) * (hash(cx + i + 9, cy + j + 5) < 0.45f ? 1f : 0.02f);
                 float dx = x - (cx + i + 0.2f + 0.6f * hash(cx + i, cy + j + 37)) * wide;
@@ -703,21 +771,27 @@ final class Lens {
         int cx = (int) TornadoMath.floor(x / wide);
         int cy = (int) TornadoMath.floor(y / wide);
         float h = 0f;
-        for (int j = -1; j <= 1; j++) {
-            for (int i = -1; i <= 1; i++) {
+        float fx = x / wide - cx;
+        float fy = y / wide - cy;
+        for (int cell = 0; cell < 9; cell++) {
+            int j = cell / 3 - 1;
+            int i = cell - cell / 3 * 3 - 1;
+            if (beside(fx, i) + beside(fy, j) < 0.1226f) { // the largest stone reaches 0.35 of a cell
                 float size = hash(cx + i + 17, cy + j - 29);
                 float there = hash(cx + i + 3, cy + j + 11);
                 if (there < 0.36f) {
                     float r = wide * (0.05f + 0.20f * size * size * size);
                     float dx = x - (cx + i + 0.2f + 0.6f * hash(cx + i + 41, cy + j)) * wide;
                     float dy = y - (cy + j + 0.2f + 0.6f * hash(cx + i, cy + j + 53)) * wide;
-                    float rough = noise(dx / r * 1.6f + there * 900f, dy / r * 1.6f + size * 700f) - 0.5f;
-                    float turn = there * 17f;
-                    float u = dx * TornadoMath.cos(turn) + dy * TornadoMath.sin(turn);
-                    float v = (dy * TornadoMath.cos(turn) - dx * TornadoMath.sin(turn)) * (1f + 0.9f * hash(cx + i + 5, cy + j + 5));
-                    float a = TornadoMath.sqrt(u * u + v * v) / r + rough * 0.8f;
-                    if (a < 1f) {
-                        h = TornadoMath.max(h, r * (0.35f + 0.5f * size) * TornadoMath.min(1f, (1f - a) * 2.6f) * (1f + rough * 0.7f + 0.25f * u / r));
+                    if (dx * dx + dy * dy < 1.97f * r * r) { // else it cannot reach here, however rough it is
+                        float rough = noise(dx / r * 1.6f + there * 900f, dy / r * 1.6f + size * 700f) - 0.5f;
+                        float turn = there * 17f;
+                        float u = dx * TornadoMath.cos(turn) + dy * TornadoMath.sin(turn);
+                        float v = (dy * TornadoMath.cos(turn) - dx * TornadoMath.sin(turn)) * (1f + 0.9f * hash(cx + i + 5, cy + j + 5));
+                        float a = TornadoMath.sqrt(u * u + v * v) / r + rough * 0.8f;
+                        if (a < 1f) {
+                            h = TornadoMath.max(h, r * (0.35f + 0.5f * size) * TornadoMath.min(1f, (1f - a) * 2.6f) * (1f + rough * 0.7f + 0.25f * u / r));
+                        }
                     }
                 }
             }
@@ -725,16 +799,16 @@ final class Lens {
         return h;
     }
 
-    /** How high the stones are at this place on Mars, in m. */
-    static float rocks(float x, float y, float pixel) {
+    /** How high the stones are at this place on Mars, in m. @param over only those that may be higher than this matter: they are at most 0.343 of a cell high */
+    static float rocks(float x, float y, float pixel, float over) {
         float h = 0f;
-        if (pixel < 0.5f) {
+        if (pixel < 0.5f && over < 1.27f) {
             h = rock(x, y, 3.7f) * TornadoMath.min(1f, 2f - 4f * pixel);
         }
-        if (pixel < 0.12f) {
+        if (pixel < 0.12f && over < 0.378f) {
             h = TornadoMath.max(h, rock(x + 7.7f, y - 3.1f, 1.1f) * TornadoMath.min(1f, 2f - 16f * pixel));
         }
-        if (pixel < 0.04f) {
+        if (pixel < 0.04f && over < 0.117f) {
             h = TornadoMath.max(h, rock(x - 2.3f, y + 9.1f, 0.34f) * TornadoMath.min(1f, 2f - 50f * pixel));
         }
         return h;
@@ -746,7 +820,7 @@ final class Lens {
         if (pixel < 4f) {
             h += (noise(x * 0.31f + y * 0.06f, y * 0.11f) - 0.5f) * 0.55f * TornadoMath.min(1f, 1.4f - 0.35f * pixel);
         }
-        h += rocks(x, y, pixel);
+        h += rocks(x, y, pixel, 0f);
         if (pixel < 0.05f) {
             h += (noise(x * 9f, y * 9f) * 0.012f + noise(x * 23f, y * 23f) * 0.006f) * TornadoMath.min(1f, 2f - 40f * pixel);
         }
@@ -788,16 +862,14 @@ final class Lens {
             float bx = lx * place.get(at + 4) + ly * place.get(at + 5) + lz * place.get(at + 6);
             float by = lx * place.get(at + 7) + ly * place.get(at + 8) + lz * place.get(at + 9);
             float bz = lx * place.get(at + 10) + ly * place.get(at + 11) + lz * place.get(at + 12);
-            if (meet(nodes, triangles, (int) place.get(boxes), (int) place.get(boxes + 1), ax, ay, az, bx, by, bz) >= 0) {
-                dark = 1;
-            }
+            dark = blocked(nodes, triangles, (int) place.get(boxes), (int) place.get(boxes + 1), -1, ax, ay, az, bx, by, bz) >= 0 ? 1 : 0;
         }
         return dark;
     }
 
     /** The ground where people landed on the Moon, or a rover on Mars, in m from the landing site: x to the east, y to the north, z up. A ray goes forward in steps until it is below the ground. */
     static void ground(KernelContext gpu, FloatArray heights, IntArray ground, FloatArray place, FloatArray nodes, FloatArray triangles, FloatArray view, FloatArray depth, IntArray light, int width, int height) {
-        int id = gpu.globalIdx;
+        int id = tiled(gpu.globalIdx, width);
         if (id < width * height && place.get(0) > 0f) {
             int py = id / width;
             int px = id - py * width;
@@ -816,7 +888,7 @@ final class Lens {
             int air = (int) place.get(33);
             float toward = dx * place.get(13) + dy * place.get(14) + dz * place.get(15);
             int site = (int) place.get(16);
-            float top = 7000f;
+            float top = place.get(59); // nothing is higher
             float t = oz > top ? (dz < 0f ? (top - oz) / dz : 1.0e9f) : 0.3f;
             float before = t;
             int found = 0;
@@ -828,6 +900,21 @@ final class Lens {
                 if (t > 400000f || a > 97000f || z > top && dz > 0f) {
                     i = 1000;
                 } else {
+                    // where the ray leaves this square of ground: if it is above all hills until there, it goes there at once
+                    int k = finest(x, y);
+                    if (k < 3 && z > place.get(56 + k)) {
+                        float side = k == 0 ? 245.5f : k == 1 ? 1961f : 19605f;
+                        float wide = TornadoMath.max(1.0e-6f, TornadoMath.abs(dx));
+                        float deep = TornadoMath.max(1.0e-6f, TornadoMath.abs(dy));
+                        float leaves = TornadoMath.min((side - (dx < 0f ? -x : x)) / wide, (side - (dy < 0f ? -y : y)) / deep);
+                        if (dz < 0f) {
+                            leaves = TornadoMath.min(leaves, (place.get(56 + k) - z) / dz);
+                        }
+                        t = t + TornadoMath.max(0f, leaves);
+                        x = ox + dx * t;
+                        y = oy + dy * t;
+                        z = oz + dz * t;
+                    }
                     float gap = z - high(heights, site, x, y);
                     if (gap < 0f) {
                         found = 1;
@@ -879,8 +966,13 @@ final class Lens {
                 float free = 1f;
                 float s = 3f + pixel * 3f;
                 for (int i = 0; i < 42; i++) {
-                    float sun = z + lz * s - high(heights, site, x + lx * s, y + ly * s);
-                    free = TornadoMath.min(free, (sun + 0.25f + 0.003f * s) / (0.5f + 0.012f * s));
+                    if (z + lz * s - place.get(56 + finest(x + lx * s, y + ly * s)) < 0.25f + 0.009f * s) { // else it is far above the hills here
+                        float sun = z + lz * s - high(heights, site, x + lx * s, y + ly * s);
+                        free = TornadoMath.min(free, (sun + 0.25f + 0.003f * s) / (0.5f + 0.012f * s));
+                    }
+                    if (z + lz * s - top > 0.25f + 0.009f * s) { // above all hills
+                        i = 1000;
+                    }
                     s = s * 1.24f + 1f;
                 }
                 shine = shine * TornadoMath.max(0f, TornadoMath.min(1f, free));
@@ -892,10 +984,11 @@ final class Lens {
                     shine = 0f;
                 }
                 if (air > 0 && pixel < 0.3f) { // the shadows of the stones
-                    float own = rocks(x, y, pixel);
+                    float own = rocks(x, y, pixel, 0f);
                     for (int i = 1; i < 7; i++) {
                         float away = 0.045f * i * i;
-                        if (rocks(x + lx * away, y + ly * away, pixel) > own + lz * away + 0.004f) {
+                        float over = own + lz * away + 0.004f;
+                        if (rocks(x + lx * away, y + ly * away, pixel, over) > over) {
                             shine = 0f;
                         }
                     }
@@ -984,7 +1077,7 @@ final class Lens {
 
     /** A spacecraft at its real size, with all its parts: four rays for each pixel, and from where they arrive one more to the Sun, for the shadow. */
     static void craft(KernelContext gpu, FloatArray nodes, FloatArray triangles, FloatArray craft, FloatArray view, FloatArray depth, IntArray light, int width, int height) {
-        int id = gpu.globalIdx;
+        int id = tiled(gpu.globalIdx, width);
         if (id < width * height && craft.get(0) > 0f) {
             for (int part = 0; part < PARTS; part++) {
                 int o = part * CRAFT;
@@ -996,6 +1089,15 @@ final class Lens {
                     float blue = 0f;
                     float near = FAR;
                     int hits = 0;
+                    int last = -1;
+                    int shade = -1;
+                    // the four rays mostly meet the same triangle, and there the foil and the shadow are the same
+                    int same = -1;
+                    int alike = 0;
+                    int lit = 0;
+                    float foilX = 0f;
+                    float foilY = 0f;
+                    float foilZ = 0f;
                     float cx = craft.get(o + 1);
                     float cy = craft.get(o + 2);
                     float cz = craft.get(o + 3);
@@ -1021,8 +1123,10 @@ final class Lens {
                             float dx = wx * craft.get(o + 4) + wy * craft.get(o + 5) + wz * craft.get(o + 6);
                             float dy = wx * craft.get(o + 7) + wy * craft.get(o + 8) + wz * craft.get(o + 9);
                             float dz = wx * craft.get(o + 10) + wy * craft.get(o + 11) + wz * craft.get(o + 12);
-                            int hit = meet(nodes, triangles, (int) craft.get(o + 14), (int) craft.get(o + 15), ox, oy, oz, dx, dy, dz);
+                            int hit = meet(nodes, triangles, (int) craft.get(o + 14), (int) craft.get(o + 15), last, ox, oy, oz, dx, dy, dz);
+                            last = hit >= 0 ? hit : last;
                             if (hit >= 0) {
+                                alike = hit == same ? alike : 0;
                                 float t = cross(triangles, hit, ox, oy, oz, dx, dy, dz);
                                 int at = hit * Crafts.TRIANGLE;
                                 float nx = triangles.get(at + 4) * triangles.get(at + 8) - triangles.get(at + 5) * triangles.get(at + 7);
@@ -1033,16 +1137,24 @@ final class Lens {
                                 ny = ny * side;
                                 nz = nz * side;
                                 if (craft.get(o + 27) > 0f && triangles.get(at + 9) > 3f * triangles.get(at + 11)) { // foil is never smooth
-                                    float hx = (ox + dx * t) * 5.3f;
-                                    float hy = (oy + dy * t) * 5.3f;
-                                    float hz = (oz + dz * t) * 5.3f;
-                                    nx += (noise3(hx, hy, hz) + noise3(hx * 3.1f, hy * 3.1f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
-                                    ny += (noise3(hx + 31f, hy, hz) + noise3(hx * 3.1f + 31f, hy * 3.1f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
-                                    nz += (noise3(hx, hy + 47f, hz) + noise3(hx * 3.1f, hy * 3.1f + 47f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
-                                    float m = 1f / TornadoMath.sqrt(nx * nx + ny * ny + nz * nz);
-                                    nx = nx * m;
-                                    ny = ny * m;
-                                    nz = nz * m;
+                                    if (hit != same) {
+                                        float hx = (ox + dx * t) * 5.3f;
+                                        float hy = (oy + dy * t) * 5.3f;
+                                        float hz = (oz + dz * t) * 5.3f;
+                                        nx += (noise3(hx, hy, hz) + noise3(hx * 3.1f, hy * 3.1f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
+                                        ny += (noise3(hx + 31f, hy, hz) + noise3(hx * 3.1f + 31f, hy * 3.1f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
+                                        nz += (noise3(hx, hy + 47f, hz) + noise3(hx * 3.1f, hy * 3.1f + 47f, hz * 3.1f) * 0.6f - 0.8f) * 1.1f;
+                                        float m = 1f / TornadoMath.sqrt(nx * nx + ny * ny + nz * nz);
+                                        nx = nx * m;
+                                        ny = ny * m;
+                                        nz = nz * m;
+                                        foilX = nx;
+                                        foilY = ny;
+                                        foilZ = nz;
+                                    }
+                                    nx = foilX;
+                                    ny = foilY;
+                                    nz = foilZ;
                                 }
                                 float x = ox + dx * t + nx * 0.003f;
                                 float y = oy + dy * t + ny * 0.003f;
@@ -1050,8 +1162,15 @@ final class Lens {
                                 float sun = nx * lx + ny * ly + nz * lz;
                                 float shine = 0f;
                                 if (sun > 0f) {
-                                    int dark = meet(nodes, triangles, (int) craft.get(o + 14), (int) craft.get(o + 15), x, y, z, lx, ly, lz);
-                                    if (dark >= 0) {
+                                    int now = lit;
+                                    if (alike < 2) {
+                                        int dark = blocked(nodes, triangles, (int) craft.get(o + 14), (int) craft.get(o + 15), shade, x, y, z, lx, ly, lz);
+                                        shade = dark >= 0 ? dark : shade;
+                                        now = dark >= 0 ? 0 : 1;
+                                        alike = now == lit ? alike + 1 : 1;
+                                        lit = now;
+                                    }
+                                    if (now == 0) {
                                         sun = 0f;
                                     } else {
                                         float hx = lx - dx;
@@ -1061,6 +1180,7 @@ final class Lens {
                                         shine = 0.55f * TornadoMath.pow(TornadoMath.max(0f, h), 34f);
                                     }
                                 }
+                                same = hit;
                                 sun = TornadoMath.max(0f, sun) * craft.get(o + 19);
                                 shine = shine * craft.get(o + 19);
                                 float planet = TornadoMath.max(0f, 0.25f + 0.75f * (nx * craft.get(o + 20) + ny * craft.get(o + 21) + nz * craft.get(o + 22)));

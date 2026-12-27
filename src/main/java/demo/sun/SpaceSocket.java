@@ -32,8 +32,8 @@ public class SpaceSocket {
     public record Hands(boolean take, boolean begin, boolean auto, double ahead, double right, double up, double fuel) {
     }
 
-    /** @param doing while it starts @param asteroids what they are doing, if they are not here yet */
-    public record News(boolean ready, String doing, Space.State state, int rocks, String asteroids) {
+    /** @param doing while it starts @param asteroids what they are doing, if they are not here yet @param took how long the picture took, in ms */
+    public record News(boolean ready, String doing, Space.State state, int rocks, String asteroids, double took) {
     }
 
     @Inject
@@ -63,13 +63,10 @@ public class SpaceSocket {
     void wish(String text, WebSocketConnection from) throws Exception {
         var wish = json.readValue(text, Wish.class);
         if (!space.ready()) {
-            send(from, new News(false, space.doing(), null, 0, null));
+            send(from, new News(false, space.doing(), null, 0, null, 0));
         } else if (wish.look != null) {
             var frame = space.frame(wish.look);
-            send(from, new News(true, null, frame.state(), space.count(), space.asteroids()));
-            if (from.isOpen()) {
-                show(from, Buffer.buffer(frame.picture()));
-            }
+            show(from, json.writeValueAsString(new News(true, null, frame.state(), space.count(), space.asteroids(), frame.took())), Buffer.buffer(frame.picture()));
         } else if (wish.hands != null) {
             if (wish.hands.take) {
                 space.take(Math.clamp(wish.hands.fuel, 0, 600));
@@ -111,11 +108,10 @@ public class SpaceSocket {
         }
     }
 
-    private static void show(WebSocketConnection to, Buffer picture) {
-        try {
-            to.sendBinaryAndAwait(picture);
-        } catch (RuntimeException e) { // the page left just now
-            LOG.debug("Nobody is there", e);
+    /** Sends a picture and what belongs to it, and does not wait: the GPU can draw the next one meanwhile. The page never asks for more than two at a time. */
+    private static void show(WebSocketConnection to, String news, Buffer picture) {
+        if (to.isOpen()) {
+            to.sendText(news).chain(() -> to.sendBinary(picture)).subscribe().with(done -> { }, e -> LOG.debug("Nobody is there", e)); // the page left just now
         }
     }
 }

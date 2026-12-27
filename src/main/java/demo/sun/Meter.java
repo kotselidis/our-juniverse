@@ -10,16 +10,23 @@ record Meter(double picture, Map<String, Double> steps, long copied, long pictur
 
     static final Meter NONE = new Meter(0, Map.of(), 0, 0);
 
-    /** @param log of the profiler, or null if it did not watch this picture */
-    Meter next(long nanos, String log, List<String> names) {
-        if (log == null) {
-            double ms = nanos / 1e6;
-            return new Meter(pictures < 5 ? ms : picture + (ms - picture) * 0.05, steps, copied, pictures + 1);
-        }
+    /** After one more picture. */
+    Meter next(long nanos) {
+        double ms = nanos / 1e6;
+        return new Meter(pictures < 5 ? ms : picture + (ms - picture) * 0.05, steps, copied, pictures + 1);
+    }
+
+    /** With the times of a newer measurement. */
+    Meter with(Meter read) {
+        return new Meter(picture, read.steps.isEmpty() ? steps : read.steps, read.copied == 0 ? copied : read.copied, pictures);
+    }
+
+    /** @param log of the profiler, for one picture */
+    static Meter read(String log, List<String> names) {
         var each = new LinkedHashMap<String, Double>();
         for (String name : names) {
             var time = Pattern.compile("\\\"[^\\\"]*\\." + name + "\\\"\\s*:\\s*\\{[^}]*?\\\"TASK_KERNEL_TIME\\\"\\s*:\\s*\\\"(\\d+)\\\"").matcher(log);
-            while (time.find()) { // the log grows with each measurement, and the last one counts
+            while (time.find()) {
                 each.put(name, Long.parseLong(time.group(1)) / 1e6);
             }
         }
@@ -32,6 +39,6 @@ record Meter(double picture, Map<String, Double> steps, long copied, long pictur
             }
             bytes += last;
         }
-        return new Meter(picture, each.isEmpty() ? steps : each, bytes == 0 ? copied : bytes, pictures + 1);
+        return new Meter(0, each, bytes, 0);
     }
 }

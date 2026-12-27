@@ -20,7 +20,7 @@ final class Crafts {
     static final int TRIANGLE = 12; // a corner, two edges, color
     private static final int LEAF = 4;
 
-    /** @param radius of a ball around it in meters @param dish which way its antenna looks, or its shield @param from,to its boxes */
+    /** @param radius of a ball around it in meters @param dish which way its antenna looks, or its shield @param from,to its boxes, in the order for rays that go up along all three axes; the orders for the seven other directions follow */
     record Craft(String name, double radius, double[] dish, int from, int to) {
     }
 
@@ -30,6 +30,10 @@ final class Crafts {
 
     private final List<float[]> boxes = new ArrayList<>();
     private final List<float[]> sorted = new ArrayList<>();
+
+    /** A box, and the two boxes in it, if it has no triangles. @param side the axis along which the first one comes before the other */
+    private record Box(float[] is, int side, Box first, Box second) {
+    }
 
     Crafts() throws IOException {
         read("crafts");
@@ -68,9 +72,14 @@ final class Crafts {
                 parts[i] = new float[] {a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2], light(in.get()), light(in.get()), light(in.get())};
             }
             int first = boxes.size();
-            sort(parts, 0, parts.length);
+            var root = sort(parts, 0, parts.length);
+            write(root, 0);
+            int to = boxes.size();
+            for (int way = 1; way < 8; way++) {
+                write(root, way);
+            }
             String id = new String(name, StandardCharsets.US_ASCII).trim();
-            all.put(id, new Craft(id, radius, dish, first, boxes.size()));
+            all.put(id, new Craft(id, radius, dish, first, to));
         }
     }
 
@@ -115,8 +124,20 @@ final class Crafts {
         return x * y + y * z + z * x;
     }
 
-    /** Writes the box around some triangles, then the boxes in it. */
-    private void sort(float[][] parts, int from, int to) {
+    /** Writes a box, and then the boxes in it, first the one that a ray meets first. @param way of the ray: 1 if it goes down along x, 2 along y, 4 along z */
+    private void write(Box box, int way) {
+        float[] is = box.is.clone();
+        boxes.add(is);
+        if (box.first != null) {
+            boolean back = (way >> box.side & 1) == 1;
+            write(back ? box.second : box.first, way);
+            write(back ? box.first : box.second, way);
+        }
+        is[6] = boxes.size();
+    }
+
+    /** The box around some triangles, with the boxes in it. */
+    private Box sort(float[][] parts, int from, int to) {
         var box = new float[] {1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f, 0, 0};
         for (int i = from; i < to; i++) {
             for (int k = 0; k < 3; k++) {
@@ -125,10 +146,10 @@ final class Crafts {
                 box[3 + k] = Math.max(box[3 + k], Math.max(a, Math.max(b, c)) + 1e-4f);
             }
         }
-        boxes.add(box);
         if (to - from <= LEAF) {
             box[7] = sorted.size() * 8 + to - from;
             sorted.addAll(Arrays.asList(parts).subList(from, to));
+            return new Box(box, 0, null, null);
         } else {
             // cut where the two halves have the least surface, because then the fewest rays meet both
             int side = 0, half = (from + to) >>> 1;
@@ -153,9 +174,7 @@ final class Crafts {
                 }
             }
             order(parts, from, to, side);
-            sort(parts, from, half);
-            sort(parts, half, to);
+            return new Box(box, side, sort(parts, from, half), sort(parts, half, to));
         }
-        box[6] = boxes.size();
     }
 }

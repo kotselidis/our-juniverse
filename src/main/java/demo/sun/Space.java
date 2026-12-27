@@ -58,7 +58,11 @@ public class Space {
             "uranus", new float[] {.5f, 1f, 1f}, "neptune", new float[] {.35f, .55f, 1.3f}, "pluto", new float[] {.85f, .7f, .6f});
 
     /** What the page wants with a picture. @param dx,dy how far the hand moved, as a part of the height @param zoom above 0 is closer */
-    public record Look(double dx, double dy, double zoom, boolean rocks, boolean lines) {
+    public record Look(double dx, double dy, double zoom, boolean rocks, boolean lines, Double at) {
+
+        Look(double dx, double dy, double zoom, boolean rocks, boolean lines) {
+            this(dx, dy, zoom, rocks, lines, null);
+        }
     }
 
     /** A name on the picture. @param cx,cy,r where the world itself is, and how big, in pixels */
@@ -93,7 +97,8 @@ public class Space {
     record Hop(boolean begun, String end, double time, double high, double falls, double flies, double slides, double wants, double hovers, double full, double away, double west, double north, double lean, double steep, boolean auto, boolean helped, List<Integer> ends, double radio, double touched) {
     }
 
-    record Frame(byte[] picture, State state) {
+    /** @param took how long it took to draw it, in ms */
+    record Frame(byte[] picture, State state, double took) {
     }
 
     @ConfigProperty(name = "sun.store")
@@ -179,6 +184,10 @@ public class Space {
     private volatile Meter meter = Meter.NONE;
     private double seconds;
     private double real; // seconds since the picture before
+    private Double shown; // when the page shows that one, on its own clock in ms
+    private volatile long watched; // when somebody last looked at the times of the kernels
+    private long measured; // when they were measured
+    private int logged; // how much of TornadoVM's log is read already
     private long before;
     private volatile boolean ready;
     private volatile String doing = "Starting";
@@ -299,6 +308,7 @@ public class Space {
     }
 
     Meter meter() {
+        watched = System.nanoTime();
         return meter;
     }
 
@@ -722,12 +732,18 @@ public class Space {
         return on(() -> {
             long now = System.nanoTime();
             real = before == 0 ? 0.016 : (now - before) / 1e9;
+            if (look.at() != null && shown != null && look.at() > shown && look.at() - shown < 2000) { // everything moves evenly if the time between two pictures is the time that they are seen
+                real = (look.at() - shown) / 1000;
+            }
+            shown = look.at();
             before = now;
             double passed = Math.min(pilot == null ? 0.5 : 0.1, real);
             var labels = draw(look, passed);
             var eye = eye();
             double[] to = at(target);
-            return new Frame(picture.getSegment().toArray(ValueLayout.JAVA_BYTE), new State(jd, day(jd), pace, target.id(), flown < 1, Math.max(0, Orbit.length(minus(eye, to)) * Orbit.AU - radius(target)), Orbit.length(to), labels, story(), trip(), hop(), above(eye)));
+            var state = new State(jd, day(jd), pace, target.id(), flown < 1, Math.max(0, Orbit.length(minus(eye, to)) * Orbit.AU - radius(target)), Orbit.length(to), labels, story(), trip(), hop(), above(eye));
+            var bytes = picture.getSegment().toArray(ValueLayout.JAVA_BYTE);
+            return new Frame(bytes, state, (System.nanoTime() - now) / 1e6);
         });
     }
 
@@ -1121,6 +1137,9 @@ public class Space {
             place.set(18 + i, (float) here[i]);
         }
         place.set(16, Sites.number(trip.id()));
+        for (int k = 0; k < Sites.SQUARES; k++) {
+            place.set(56 + k, sites.tops[Sites.number(trip.id())][k]);
+        }
         place.set(17, 1f);
         place.set(21, craft.get(0) > 0 ? craft.get(13) : 0f);
         double blows = pilot != null ? (pilot.end != Pilot.End.FLIES ? Math.exp(-(pilot.time - touched) * 1.6) : pilot.fuel > 0 ? Math.clamp((30 - high) / 24, 0, 1) : 0) : t > 0.8 ? Math.exp(-(t - 0.8) * 1.6) : Math.clamp((30 - high) / 24, 0, 1);
@@ -1427,13 +1446,22 @@ public class Space {
             now.set(16, 0.75f);
         }
         long begin = System.nanoTime();
-        boolean watch = pictures++ % 90 == 30; // to look into it takes a little time, so it does not happen each time
+        // to look into it takes a little time, so it happens only every few seconds, and only while somebody wants to know
+        boolean watch = ++pictures == 30 || pictures > 30 && begin - watched < 3_000_000_000L && begin - measured > 4_000_000_000L;
         if (watch) {
             plan.withProfiler(ProfilerMode.SILENT);
         }
         var done = plan.execute();
-        meter = meter.next(System.nanoTime() - begin, watch ? done.getProfilerResult().getProfileLog() : null, GPU_STEPS);
+        meter = meter.next(System.nanoTime() - begin);
         if (watch) {
+            measured = begin;
+            String log = done.getProfilerResult().getProfileLog(); // it grows with each measurement, and only its end is new
+            String news = log.substring(log.length() < logged ? 0 : logged);
+            logged = log.length();
+            Thread.startVirtualThread(() -> {
+                var read = Meter.read(news, GPU_STEPS);
+                gpu.execute(() -> meter = meter.with(read));
+            });
             plan.withoutProfiler().clearProfiles();
         }
         var labels = labels(seen);
@@ -1865,6 +1893,7 @@ public class Space {
         if (plan != null) {
             plan.freeDeviceMemory();
             plan.close();
+            logged = 0;
         }
         int pixels = WIDTH * HEIGHT;
         int sw = WIDTH / Lens.SMALL;

@@ -24,6 +24,9 @@ final class Sites {
     final FloatArray heights = new FloatArray(ALL.size() * SQUARES * HEIGHTS * HEIGHTS);
     final IntArray light = new IntArray(ALL.size() * SQUARES * POINTS * POINTS / 4); // four points in each number
 
+    /** For each site and square: nothing is higher than this inside the square, in m. */
+    final float[][] tops = new float[ALL.size()][SQUARES];
+
     Sites() throws IOException {
         for (int s = 0; s < ALL.size(); s++) {
             String name = "/data/sites/" + (s == Lens.JEZERO ? "jezero" : ALL.get(s).substring(6));
@@ -64,7 +67,28 @@ final class Sites {
                     }
                 }
             }
+            for (int k = 0; k < SQUARES; k++) {
+                tops[s][k] = highest(s, k, HALF[k], 0);
+                if (k < SQUARES - 1) { // at its edge the next one takes over
+                    tops[s][k] = Math.max(tops[s][k], highest(s, k + 1, HALF[k], k + 1 == 3 ? east : 0));
+                }
+            }
         }
+    }
+
+    /** The highest point of a square, at most so far from the landing site. @param east the middle of the square */
+    private float highest(int site, int k, double far, double east) {
+        float top = -1e9f;
+        double each = 2 * HALF[k] / HEIGHTS;
+        for (int row = 0; row < HEIGHTS; row++) {
+            for (int col = 0; col < HEIGHTS; col++) {
+                double x = (col + 0.5) * each - HALF[k] + east, y = HALF[k] - (row + 0.5) * each;
+                if (east == 0 && far == HALF[k] || Math.max(Math.abs(x), Math.abs(y)) < far + 2 * each) {
+                    top = Math.max(top, heights.get((site * SQUARES + k) * HEIGHTS * HEIGHTS + row * HEIGHTS + col));
+                }
+            }
+        }
+        return top;
     }
 
     static int number(String mission) {
