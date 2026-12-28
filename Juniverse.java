@@ -34,6 +34,7 @@
 //SOURCES src/main/java/demo/sun/Maps.java
 //SOURCES src/main/java/demo/sun/Meter.java
 //SOURCES src/main/java/demo/sun/Missions.java
+//SOURCES src/main/java/demo/sun/Models.java
 //SOURCES src/main/java/demo/sun/Music.java
 //SOURCES src/main/java/demo/sun/Orbit.java
 //SOURCES src/main/java/demo/sun/Pilot.java

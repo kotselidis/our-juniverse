@@ -78,11 +78,11 @@ For answers you need a language model, as a GGUF file on your computer. Everythi
 | [**Qwen3 4B**](https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf) | 2.5 GB | 1 to 3 seconds | Start with this one. Short and careful answers. |
 | [Gemma 4 E2B](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q8_0.gguf) | 5 GB | 1 to 2 seconds | The quickest, and it tells a little more. |
 | [Llama 3.2 3B](https://huggingface.co/mukel/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_0.gguf) | 1.8 GB | 1 to 2 seconds | The smallest download, with very short answers. |
-| [Qwen4 35B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS) | 32 GB | 10 to 20 seconds | The best storyteller. Needs 48 GB of memory. Two files: keep them in one folder, and point to the first. |
+| [Qwen4 35B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS) | 32 GB | 10 to 20 seconds | The best storyteller. Needs 48 GB of memory. Two files: keep them in one folder. |
 
 Measured on an Apple M4 Pro with 48 GB. Smaller models are not a good idea: Qwen3 0.6B said that the Sun will explode.
 
-Then click **Choose a model** in the page and paste the path of the file. You can change the model there at any time. Or give the path at the start:
+Then click **Choose a model** in the page. It lists the models in your downloads and in the folders of LM Studio, Hugging Face and jitLLM, and you can look in any other folder. You can change the model there at any time. If a model cannot run, the page says why. Or give the path at the start:
 
 ```bash
 MODEL=~/Downloads/Qwen3-4B-Q4_K_M.gguf jbang juniverse@kotselidis/our-juniverse

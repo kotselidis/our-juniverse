@@ -119,15 +119,17 @@
   </section>
   <form id="models" class="tonight" hidden>
     <button type="button" id="closemodels" aria-label="Close the models">×</button>
-    <p>The narrator answers with a language model that runs on your own computer. Download one of these, then say where the file is.</p>
+    <div id="trouble" role="alert" hidden><p></p><details><summary>What jitLLM said</summary><pre></pre></details></div>
+    <p>The narrator answers with a language model that runs on your own computer. Choose one that you have, or download one.</p>
+    <div id="shelf"><b id="where">On this computer</b><button type="button" id="up" title="The folder above" aria-label="The folder above" hidden>↑</button><input id="model" type="text" autocomplete="off" spellcheck="false" aria-label="Folder, or path of a model" hidden><button type="button" id="browse">Other folders</button></div>
+    <div id="files" aria-label="Models on this computer"></div>
+    <p id="get">Or download one</p>
     <ul>
       <li class="best"><b>Qwen3 4B</b> <span>2.5 GB</span><a href="https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf" target="_blank" rel="noopener">Download<i class="sr"> Qwen3 4B</i></a><p>Start with this one. Short and careful answers, after 1 to 3 seconds.</p></li>
       <li><b>Gemma 4 E2B</b> <span>5 GB</span><a href="https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q8_0.gguf" target="_blank" rel="noopener">Download<i class="sr"> Gemma 4 E2B</i></a><p>The quickest here, after about a second, and it tells a little more.</p></li>
       <li><b>Llama 3.2 3B</b> <span>1.8 GB</span><a href="https://huggingface.co/mukel/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_0.gguf" target="_blank" rel="noopener">Download<i class="sr"> Llama 3.2 3B</i></a><p>The smallest download. Its answers are very short.</p></li>
-      <li><b>Qwen4 35B</b> <span>32 GB</span><a href="https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS" target="_blank" rel="noopener">Download<i class="sr"> Qwen4 35B</i></a><p>The best storyteller, but it thinks for 10 to 20 seconds. Needs 48 GB of memory. Two files: keep them in one folder, and point to the first.</p></li>
+      <li><b>Qwen4 35B</b> <span>32 GB</span><a href="https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS" target="_blank" rel="noopener">Download<i class="sr"> Qwen4 35B</i></a><p>The best storyteller, but it thinks for 10 to 20 seconds. Needs 48 GB of memory. Two files: keep them in one folder.</p></li>
     </ul>
-    <div><input id="model" type="text" required autocomplete="off" spellcheck="false" placeholder="/path/to/the/model.gguf" aria-label="Path of the model, a GGUF file on this computer"><button class="main">Use this model</button></div>
-    <p id="trouble" role="alert"></p>
   </form>
   <form id="questions" class="tonight">
     <div id="ideas" hidden></div>

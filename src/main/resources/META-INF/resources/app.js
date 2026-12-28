@@ -448,21 +448,61 @@ async function status() {
   $('question').disabled = $('ask').disabled = guide.state === 'LOADING'
   $('choose').textContent = guide.state === 'READY' ? 'Model' : guide.state === 'LOADING' ? 'Loading' : 'Choose a model'
   if (guide.state === 'READY' && was !== 'READY') { models(false); if (was === 'LOADING' && wanted) question(wanted) }
-  if (guide.state === 'FAILED' && was === 'LOADING') { $('trouble').textContent = `The model did not start: ${guide.problem}.`; models(true) }
+  if (guide.state === 'FAILED' && was !== 'FAILED') { trouble(guide.problem, guide.details); models(true) }
   if (guide.state === 'LOADING') setTimeout(status, 700)
 }
 let wanted = '' // a question from before the model was there
 
-$('model').value = localStorage.getItem('model') ?? ''
-$('models').onsubmit = async e => {
-  e.preventDefault()
-  const path = $('model').value.trim()
-  localStorage.setItem('model', path); $('trouble').textContent = ''
+/** Says what went wrong with a model, and below it, for a report, what the libraries said. */
+function trouble(text, details) {
+  $('trouble').hidden = !text; $('trouble').querySelector('p').textContent = text ?? ''
+  $('trouble').querySelector('details').hidden = !details; $('trouble').querySelector('details').open = false; $('trouble').querySelector('pre').textContent = details ?? ''
+}
+async function use(path) {
+  localStorage.setItem('model', path); trouble()
   await fetch('/api/guide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
   models(false); guide = { state: 'LOADING' }; status()
 }
+const size = bytes => bytes < 1e8 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`
+let browsing = false, listing = 0 // the newest request wins
+
+function row(m, folder) {
+  const b = el('button', null, { type: 'button', title: m.path, onclick: () => use(m.path) })
+  b.classList.toggle('used', m.path === localStorage.getItem('model'))
+  b.append(el('b', m.name), el('span', folder ? m.folder : ''), el('i', size(m.bytes)))
+  return b
+}
+/** The models in the usual folders. */
+async function found() {
+  const mine = ++listing
+  browsing = false; $('up').hidden = $('model').hidden = true; $('where').hidden = false; $('browse').textContent = 'Other folders'
+  if (!$('files').childElementCount) $('files').replaceChildren(el('p', 'Looking for models'))
+  let all = []
+  try { all = await (await fetch('/api/models')).json() } catch { }
+  if (mine !== listing) return
+  $('files').replaceChildren(...all.length ? all.map(m => row(m, true)) : [el('p', 'No model was found in your downloads. If you have one somewhere else, look in other folders.')])
+}
+/** Shows a folder, or uses the path if it is a file. */
+async function folder(path) {
+  const mine = ++listing
+  const answer = await fetch('/api/folder?' + new URLSearchParams({ path })).catch(() => null)
+  if (mine !== listing) return
+  if (!answer?.ok) { trouble(answer?.status === 403 ? `This program is not allowed to open ${path}.` : answer ? `There is no file or folder ${path}.` : 'The demo does not answer. Is it still running?'); return }
+  const f = await answer.json()
+  if (mine !== listing) return
+  if (f.file) { use(f.path); return }
+  trouble(); browsing = true
+  $('where').hidden = true; $('up').hidden = $('model').hidden = false; $('up').disabled = !f.up; $('up').onclick = () => folder(f.up); $('model').value = f.path; $('browse').textContent = 'Found models'
+  $('files').replaceChildren(...f.models.map(m => row(m, false)), ...f.models.length ? [] : [el('p', 'There is no GGUF model in this folder.')], ...f.folders.map(s => {
+    const b = el('button', null, { type: 'button', className: 'folder', onclick: () => folder(s.path) })
+    b.append(el('b', '📁 ' + s.name)); return b
+  }))
+}
+$('browse').onclick = () => browsing ? found() : folder('')
+$('models').onsubmit = e => { e.preventDefault(); if (browsing) folder($('model').value) }
+addEventListener('focus', () => { if (!$('models').hidden && !browsing) found() }) // back from a download
 /** Shows or hides which models there are. */
-function models(show) { $('models').hidden = !show; $('choose').setAttribute('aria-expanded', show); if (show) { $('ideas').hidden = true; quiet() } }
+function models(show) { $('models').hidden = !show; $('choose').setAttribute('aria-expanded', show); if (show) { $('ideas').hidden = true; quiet(); found() } }
 $('choose').onclick = () => { if (guide.state !== 'LOADING') models($('models').hidden) }
 $('closemodels').onclick = () => models(false)
 $('ideas').replaceChildren(...IDEAS.map(t => el('button', t, { type: 'button', onclick: () => question(t) })))
@@ -478,7 +518,7 @@ function quiet() { asking?.abort(); asking = null; queue = []; $('answer').hidde
 /** Shows each sentence when it is written, and speaks one after the other. */
 async function question(text) {
   $('ideas').hidden = true; $('question').value = ''
-  if (guide.state !== 'READY') { wanted = text; $('question').value = text; models(guide.state !== 'LOADING'); $('model').focus(); return }
+  if (guide.state !== 'READY') { wanted = text; $('question').value = text; models(guide.state !== 'LOADING'); return }
   wanted = ''; models(false)
   if (stop >= 0) endTour()
   hush(); quiet()

@@ -34,8 +34,8 @@ public class Guide {
         NONE, LOADING, READY, FAILED
     }
 
-    /** @param problem why the model did not start, or null @param model its file */
-    record Status(State state, String problem, String model) {
+    /** @param problem why the model did not start, in plain words, or null @param details what jitLLM said, or null @param model its file */
+    record Status(State state, String problem, String details, String model) {
     }
 
     /** @param text a finished sentence, or null @param voice where it can be heard @param world to fly to @param facts what the answer is based on, at the end @param tokens a second */
@@ -68,7 +68,7 @@ public class Guide {
     private Facts facts;
     private List<String> before = List.of(); // worlds of the last question and its answer
     private volatile CancellationToken stop = new CancellationToken();
-    private volatile Status status = new Status(State.NONE, null, null);
+    private volatile Status status = new Status(State.NONE, null, null, null);
 
     void start(@Observes StartupEvent event) {
         if (file.isPresent() && !file.get().isBlank()) {
@@ -86,33 +86,62 @@ public class Guide {
             return;
         }
         stop();
-        status = new Status(State.LOADING, null, null);
+        status = new Status(State.LOADING, null, null, null);
         thread.submit(() -> {
+            Path path = null;
             try {
                 while (!space.ready() || space.count() == 0 && space.asteroids().isEmpty()) { // one after the other
                     Thread.sleep(200);
                 }
                 long begin = System.nanoTime();
-                Path path = path(file);
+                path = path(file);
                 if (Files.isDirectory(path)) {
-                    throw new IllegalArgumentException(path + " is a folder. Take the .gguf file in it");
+                    status = new Status(State.FAILED, path + " is a folder. Choose the .gguf file in it.", null, null);
+                    return;
                 }
                 if (!Files.isRegularFile(path)) {
-                    throw new IllegalArgumentException("there is no file " + path);
+                    throw new java.nio.file.NoSuchFileException(path.toString());
                 }
                 shut();
                 before = List.of();
                 facts = space.facts();
                 open(path);
                 space.share(true);
-                write("Facts:\n- Io has volcanoes.\nQuestion: Which moon has volcanoes?", piece -> { }, new CancellationToken()); // reads its instructions, which takes the longest
-                status = new Status(State.READY, null, path.getFileName().toString());
+                var first = new StringBuilder();
+                write("Facts:\n- Io has volcanoes.\nQuestion: Which moon has volcanoes?", first::append, new CancellationToken()); // reads its instructions, which takes the longest
+                if (first.chars().noneMatch(Character::isLetter)) {
+                    throw new IllegalStateException("The model answered a test question with \"" + first.toString().strip() + "\"");
+                }
+                var late = new CancellationToken();
+                var clock = Thread.startVirtualThread(() -> {
+                    try {
+                        Thread.sleep(Models.PATIENCE);
+                        late.cancel();
+                    } catch (InterruptedException e) { // it answered in time
+                        return;
+                    }
+                });
+                long asked = System.nanoTime();
+                write("Facts:\n- Mars has two moons.\nQuestion: How many moons does Mars have? One word.", piece -> { }, late); // as quick as every question from now on
+                clock.interrupt();
+                if (System.nanoTime() - asked > Models.PATIENCE.toNanos()) {
+                    throw new Models.TooSlow();
+                }
+                status = new Status(State.READY, null, null, path.getFileName().toString());
                 LOG.infof("Ready for questions after %.0f s: %s", (System.nanoTime() - begin) / 1e9, path.getFileName());
             } catch (Throwable t) {
-                LOG.errorf("No questions: %s", t.getMessage());
+                String why = Models.why(t, path == null ? Path.of(file) : path, Engine.versions().getOrDefault("jitllm", ""));
+                String details = Models.details(t);
+                LOG.errorf("No answers: %s\n%s", why, details.indent(11).stripTrailing());
                 LOG.debug("The model did not start", t);
-                shut();
-                status = new Status(State.FAILED, t.getMessage() == null ? t.toString() : t.getMessage(), null);
+                try {
+                    shut();
+                } catch (RuntimeException e) { // what is half open may not close
+                    LOG.debug("The model did not close", e);
+                    talk = null;
+                    model = null;
+                }
+                status = new Status(State.FAILED, why, details, null);
             } finally {
                 space.share(false);
             }
@@ -169,7 +198,7 @@ public class Guide {
                 } catch (RuntimeException e) {
                     LOG.warn("No answer: " + e.getMessage());
                     LOG.debug("No answer", e);
-                    to.accept(new Piece(null, null, null, null, "The language model could not answer.", 0));
+                    to.accept(new Piece(null, null, null, null, "The language model could not answer: " + Models.details(e).lines().reduce((a, b) -> b).orElse("no reason given"), 0));
                 } finally {
                     space.share(false);
                 }

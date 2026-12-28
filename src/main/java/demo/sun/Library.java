@@ -3,7 +3,9 @@ package demo.sun;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -284,6 +286,35 @@ public class Library {
     public Guide.Status use(Model model) {
         guide.use(model.path == null ? "" : model.path);
         return guide.status();
+    }
+
+    /** The language models in the usual folders of this computer. */
+    @GET
+    @Path("/models")
+    public List<Models.Found> models(@HeaderParam("Host") String host) {
+        ours(host);
+        return Models.found();
+    }
+
+    /** A folder of this computer, to choose a model from. */
+    @GET
+    @Path("/folder")
+    public Response folder(@HeaderParam("Host") String host, @QueryParam("path") String path) {
+        ours(host);
+        try {
+            return Response.ok(Models.look(path)).build();
+        } catch (java.nio.file.AccessDeniedException e) {
+            return Response.status(403).build();
+        } catch (java.io.IOException | java.nio.file.InvalidPathException e) {
+            return Response.status(404).build();
+        }
+    }
+
+    /** What is on this computer is only for a page from this computer, and not for one that gave itself its address. */
+    private static void ours(String host) {
+        if (host == null || !host.matches("(localhost|127\\.0\\.0\\.1)(:\\d+)?")) {
+            throw new ForbiddenException();
+        }
     }
 
     /** One line of JSON for each sentence, while the model writes. */

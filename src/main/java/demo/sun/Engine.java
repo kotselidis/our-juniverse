@@ -40,7 +40,7 @@ public class Engine {
     private Gpu gpu;
     private long asked;
 
-    private static Map<String, String> versions() {
+    static Map<String, String> versions() {
         try {
             var all = new java.util.TreeMap<String, String>();
             for (String line : Worlds.lines("versions.properties")) {
