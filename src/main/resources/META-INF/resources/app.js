@@ -29,7 +29,7 @@ const send = wish => { if (socket?.readyState === WebSocket.OPEN) socket.send(JS
 function connect() {
   socket = new WebSocket(`ws://${location.host}/space`)
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); if (hopping) take(); if (watching && night) send({ stand: night }); ask() } // the server may still be in the story of an older page
+  socket.onopen = () => { tale(story ? where() : -1, lasting, playing); if (hopping) take(); if (watching && night) send({ stand: night }); if (drifting) send({ among: { leave: true, to: place, years: Number($('years').value) } }); ask() } // the server may still be in the story of an older page
   socket.onmessage = e => { waits = 0; typeof e.data === 'string' ? soon(JSON.parse(e.data)) : arrive(e.data) }
   socket.onclose = e => {
     endTour()
@@ -113,6 +113,7 @@ function hear(news) {
   if (story) follow()
   if (hopping) cockpit()
   if (watching) above()
+  if (drifting) among()
   $('count').textContent = (news.rocks ? `${number(news.rocks)} asteroids and comets on their real orbits, ${rate} pictures a second` : news.asteroids || 'Loading the asteroids') + `. ${far(state.away)} from ${label(state.target)}`
   const at = story ? -1 : PACES.findIndex(p => Math.abs(p[0] - Math.abs(state.pace)) < 1e-9)
   if (document.activeElement !== $('pace') && at >= 0) { $('pace').value = state.pace < 0 ? -at : at; fast() }
@@ -259,6 +260,7 @@ function grasp(news) {
 function flyOn() {
   if (hopping || !state) return
   if (story) $('on').click()
+  else if (drifting) { const all = [...$('stars').querySelectorAll('button')], at = all.findIndex(b => b.dataset.id === place); travel(all[(at + 1) % all.length].dataset.id) }
   else if (watching) {
     const up = state.above?.up ?? [], at = up.findIndex(u => u.id === state.above?.gaze)
     send({ gaze: up[at + 1]?.id ?? '' }) // after the last one the whole sky
@@ -298,6 +300,7 @@ async function begin() {
 /** Flies there, and tells its story. @param tour true if nobody clicked */
 async function visit(id, tour = false) {
   if (watching) { gaze(id); return }
+  if (drifting) { travel(id); return }
   if (hopping) leaveHop()
   if (story) closeLife()
   if (!tour) endTour()
@@ -403,7 +406,7 @@ $('tour').onclick = () => {
 const pressed = id => $(id).getAttribute('aria-pressed') === 'true'
 for (const id of ['voice', 'music', 'rocks', 'lines']) $(id).onclick = () => {
   const on = !pressed(id); $(id).setAttribute('aria-pressed', on)
-  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (watching) { on ? say(told) : hush() } else if (hopping) hush(); else if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
+  if (id === 'voice') { $('voice').textContent = on ? 'Voice on' : 'Voice off'; if (watching || drifting) { on ? say(told) : hush() } else if (hopping) hush(); else if (story) resume(); else if (!on && stop < 0) { queue = []; narrator.pause(); softer(false) } }
   if (id === 'music') { $('music').textContent = on ? 'Music on' : 'Music off'; tune() }
 }
 function fast() { const v = +$('pace').value, p = PACES[Math.abs(v)]; $('fast').textContent = p[1] + (v < 0 ? ', backwards' : '') }
@@ -571,6 +574,7 @@ let story = null, playing = false, mine4 = 0, dragging = false, lasting = 20, sh
 async function openLife(at) {
   if (hopping) leaveHop()
   if (watching) leaveSky()
+  if (drifting) leaveDeep()
   endTour(); ++telling; hush()
   $('panel').hidden = true
   sun ??= await (await fetch('/api/life')).json()
@@ -584,6 +588,7 @@ const lands = () => story.chapters.some(c => c.radio)
 function open(what, at) {
   if (hopping) leaveHop()
   if (watching) leaveSky()
+  if (drifting) leaveDeep()
   story = what; quiet()
   for (const b of buttons.values()) b.remove()
   buttons.clear()
@@ -716,6 +721,8 @@ for (const b of $('modes').children) b.onclick = () => {
   menu(false)
   if (b.dataset.to === 'hop') { openHop(); return }
   if (b.dataset.to === 'sky') { openSky(); return }
+  if (b.dataset.to === 'deep') { openDeep(); return }
+  if (b.dataset.to === 'tonight' && drifting) { leaveDeep(); send({ life: -1 }); return }
   if (b.dataset.to === 'tonight' && watching) { leaveSky(); send({ life: -1 }); return }
   if (b.dataset.to === 'tonight' && hopping) { leaveHop(); send({ life: -1 }); return }
   b.dataset.to === 'tonight' ? story && closeLife(true) : openLife(b.dataset.to === 'bang' ? 0 : HEAVY)
@@ -829,6 +836,7 @@ async function openSky() {
   if (hopping) leaveHop()
   if (story) closeLife()
   if (watching) return
+  if (drifting) leaveDeep()
   endTour(); ++telling; hush(); quiet()
   $('panel').hidden = true
   for (const b of buttons.values()) b.remove()
@@ -915,6 +923,77 @@ function above() {
   $('skyup').replaceChildren(el('p', a.up.length ? 'Through the telescope:' : 'No planet is above the horizon now.'), ...a.up.map(u => { const b = el('button', u.name, { type: 'button', onclick: () => gaze(u.id) }); b.setAttribute('aria-current', u.id === a.gaze); return b }))
 }
 
+// ---- among the stars
+
+let drifting = false, place = 'sun', trips2 = 0 // place: what we fly to, or look at
+
+function openDeep() {
+  if (drifting) return
+  if (hopping) leaveHop()
+  if (story) closeLife()
+  if (watching) leaveSky()
+  endTour(); ++telling; hush(); quiet()
+  $('panel').hidden = true
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  drifting = true; place = 'sun'; $('years').value = 0
+  document.body.classList.add('life', 'among')
+  $('lines').textContent = 'Constellations'
+  $('deep').hidden = false; $('said').textContent = ''
+  modes('deep'); $('modes').querySelector('[data-to=deep]').scrollIntoView({ inline: 'nearest', block: 'nearest' }); tune()
+  send({ among: { leave: true } })
+  describe('leave')
+}
+
+function leaveDeep() {
+  drifting = false; told = []; ++trips2; hush()
+  document.body.classList.remove('life', 'among')
+  $('lines').textContent = 'Orbits'
+  $('deep').hidden = true
+  for (const b of buttons.values()) b.remove()
+  buttons.clear()
+  modes('tonight'); tune()
+}
+
+/** Flies to a star, looks at a constellation from home, or sees everything from outside. */
+function travel(id) {
+  place = id
+  send({ among: { leave: false, to: id } })
+  describe(id)
+}
+
+async function describe(id) {
+  const mine = ++trips2
+  for (const b of $('stars').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.id === id)
+  hush(); told = []
+  const reply = await fetch(`/api/star/${encodeURIComponent(id)}`)
+  if (!drifting || mine !== trips2 || !reply.ok) return
+  const news = await reply.json()
+  if (!drifting || mine !== trips2) return
+  $('startext').textContent = news.text
+  told = news.voice
+  if (pressed('voice')) say(told)
+}
+
+for (const b of $('stars').querySelectorAll('button')) b.onclick = () => travel(b.dataset.id)
+$('years').oninput = () => send({ among: { leave: false, years: Number($('years').value) } })
+$('yearsplay').onclick = () => send({ among: { leave: false, play: !state?.deep?.playing } })
+$('yearsnow').onclick = () => send({ among: { leave: false, years: 0 } })
+
+const light = ly => ly < .1 ? far(ly * 9.4607e12) : `${number(ly, ly < 100 ? 1 : 0)} light-years`
+
+/** Writes down where we are, and which year the sky shows. */
+function among() {
+  const d = state.deep
+  if (!d) return
+  $('starname').textContent = d.name
+  rows('starfacts', [['From the Sun', d.sun < 1e-6 ? 'We look from home' : light(d.sun)], d.sun > .1 && ['Our Sun from here', d.bright < 2.2 ? 'a bright star' : d.bright < 6 ? 'a faint star' : 'too faint to see']])
+  const y = Math.round(d.years / 100) * 100
+  $('yearstext').textContent = y ? `${number(Math.abs(y))} years ${y < 0 ? 'ago' : 'from now'}` : 'Today'
+  $('yearsplay').textContent = d.playing ? 'Stop' : 'Let it run'
+  if (d.playing) $('years').value = d.years / 1000; else if (document.activeElement !== $('years')) $('years').value = d.years / 1000
+}
+
 // ---- land it yourself
 
 let scarce = false // fuel for one minute only
@@ -927,6 +1006,7 @@ const hands = () => { if (hopping && begun) send({ hands: { take: false, begin: 
 
 function openHop() {
   if (watching) leaveSky()
+  if (drifting) leaveDeep()
   if (story) closeLife()
   endTour(); ++telling; hush(); quiet()
   $('panel').hidden = true
@@ -1071,7 +1151,7 @@ const songs = new Map()
 /** Plays the right piece, or none. Browsers only allow it after a first click. */
 async function tune() {
   if (!sound) return
-  const want = pressed('music') ? story || hopping || watching ? 'life' : 'tonight' : ''
+  const want = pressed('music') ? story || hopping || watching || drifting ? 'life' : 'tonight' : ''
   if (want === song) return
   song = want
   const now = sound.currentTime
@@ -1100,7 +1180,7 @@ for (const kind of ['pointerup', 'keydown']) document.addEventListener(kind, () 
 
 // ---- under the hood
 
-const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], ground: ['Ground', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], air: ['Air and hills', '#7fb0e8'], bang: ['Big Bang', '#ff9b5c'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
+const STEPS = { fly: ['Possible landings', '#4fd08a'], paint: ['Worlds and light', '#ffc46b'], deep: ['Stars in space', '#8fd0ff'], ground: ['Ground', '#8f8a7e'], craft: ['Spacecraft', '#e6e0d0'], rocks: ['Asteroid orbits', '#e8825a'], gas: ['Gas clouds', '#d86a94'], stars: ['Stars', '#a4b8f0'], air: ['Air and hills', '#7fb0e8'], bang: ['Big Bang', '#ff9b5c'], lines: ['Orbit lines', '#6fa3c8'], dots: ['Far worlds', '#69b7a4'], glow: ['Glow', '#b4a3dc'], develop: ['Colors', '#9aa08c'] }
 const curve = []
 let looked = performance.now()
 
@@ -1130,7 +1210,7 @@ function engine(t) {
   const orbits = t.orbits * rate
   rows('numbers', [hopping && !state?.hop?.end ? ['Landings flown to the end', `${number(landings * rate / 1e6, 1)} million/s`] : ['Orbits solved', orbits ? `${number(orbits / 1e6)} million/s` : 'none now'], t.gpu.memory > 0 && ['GPU memory in use', mb(t.gpu.memory)], ['Pictures to the browser', `${number(flow / 1e6)} MB/s`]])
   const time = { ...t.steps }
-  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.fly = (time.fly ?? 0) + (time.mark ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0); time.stars = (time.stars ?? 0) + (time.figures ?? 0); time.bang = (time.bang ?? 0) + (time.flash ?? 0)
+  time.glow = (time.shrink ?? 0) + (time.across ?? 0) + (time.down ?? 0); time.gas = (time.gas ?? 0) + (time.mix ?? 0); time.fly = (time.fly ?? 0) + (time.mark ?? 0); time.lines = (time.lines ?? 0) + (time.trail ?? 0); time.stars = (time.stars ?? 0) + (time.figures ?? 0); time.bang = (time.bang ?? 0) + (time.flash ?? 0); time.deep = (time.deep ?? 0) + (time.ties ?? 0)
   const parts = Object.entries(STEPS).map(([id, [name, color]]) => ({ name, color, ms: time[id] ?? 0 })), all = parts.reduce((a, p) => a + p.ms, 0)
   $('frame').textContent = `${number(all, 1)} ms`
   $('bar').replaceChildren(...parts.map(p => { const d = el('div', null, { title: `${p.name}: ${p.ms.toFixed(2)} ms` }); d.style.cssText = `flex:${p.ms / (all || 1)} 0 0;background:${p.color}`; return d }))

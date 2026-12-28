@@ -14,6 +14,7 @@
 //DEPS com.qxotic:jam-native:0.4.1
 //SOURCES src/main/java/demo/sun/Bang.java
 //SOURCES src/main/java/demo/sun/Crafts.java
+//SOURCES src/main/java/demo/sun/Deep.java
 //SOURCES src/main/java/demo/sun/Descent.java
 //SOURCES src/main/java/demo/sun/Door.java
 //SOURCES src/main/java/demo/sun/Engine.java
@@ -58,6 +59,7 @@
 //FILES application.properties=src/main/resources/application.properties
 //FILES data/crafts.bin.gz=src/main/resources/data/crafts.bin.gz
 //FILES data/credits.json=src/main/resources/data/credits.json
+//FILES data/deep.bin.gz=src/main/resources/data/deep.bin.gz
 //FILES data/descent.txt=src/main/resources/data/descent.txt
 //FILES data/facts.txt=src/main/resources/data/facts.txt
 //FILES data/figures.csv=src/main/resources/data/figures.csv

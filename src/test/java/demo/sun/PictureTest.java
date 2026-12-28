@@ -48,6 +48,15 @@ class PictureTest {
                 if (t.length > 3 && !t[3].equals("day")) {
                     space.gaze(t[3]);
                 }
+            } else if (p[0].startsWith("deep:")) { // deep:s-Vega:-50 is Vega 50,000 years ago; deep:leave is the first second
+                String[] t = p[0].split(":");
+                space.depart();
+                space.among(t[1].equals("leave") ? null : t[1].replace("_", " "), t.length > 2 ? Double.parseDouble(t[2]) : 0.0, null);
+                System.out.println(space.deep().tell(t[1].replace("_", " "), 2026));
+                for (int i = 0; i < (t[1].equals("leave") ? 40 : 260); i++) { // the way there
+                    space.frame(look);
+                    Thread.sleep(50);
+                }
             } else if (p[0].startsWith("trip:")) { // trip:cassini:1.5
                 String[] t = p[0].split(":");
                 space.travel(t[1], Math.floor(Double.parseDouble(t[2])), 30, false);
@@ -76,7 +85,7 @@ class PictureTest {
             frame.state().labels().forEach(l -> pen.drawString(l.name(), l.x(), l.y()));
             ImageIO.write(picture, "png", new File("target/pictures/" + p[0].replace(':', '-') + ".png"));
             System.out.printf("%s: %.1f ms, %s, %,.0f km away%n", place, each, frame.state().day(), frame.state().away());
-            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + frame.state().hop() + " " + frame.state().above() + " " + space.meter());
+            System.out.println(frame.state().life() + " " + frame.state().trip() + " " + frame.state().hop() + " " + frame.state().above() + " " + frame.state().deep() + " " + space.meter());
         }
     }
 }

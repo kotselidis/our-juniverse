@@ -33,6 +33,10 @@
    "Stars, planets, the Sun and the Moon stand where they did: nine places between 1931 and 2027 are within 0.06 degrees of JPL Horizons. The bending of light by the air is left out, and so is the weather. The hills are invented. The lines of the constellations are drawn by us, and other books draw them differently."
   ],
   [
+   "Among the stars",
+   "The distances and motions of 34,161 stars are those that ESA's satellite Hipparcos measured. Far stars are less certain, and those whose distance is only a guess are left out, except bright ones that belong to a constellation. Each star flies straight on, and only sideways, because Hipparcos did not measure how fast stars come closer or move away. So the closest stars are less exact in the far past and future. The Milky Way behind them is a picture and stays as we see it from home."
+  ],
+  [
    "Space missions",
    "The paths are those that JPL publishes, thinned out. Close to a planet they are drawn as seen from that planet, so heights and times are right. The planets, the stars and the light are where they were then, but moons may be off by some degrees. The craft have their real size. Their antenna looks to the Earth, and Parker's shield to the Sun; everything else about how they were turned is a guess. Some light from the camera helps where you would only see a shadow. The comet is drawn as a ball, but it looks like a duck."
   ],
@@ -105,7 +109,7 @@
   {
    "name": "The Hipparcos Catalogue, new reduction",
    "by": "ESA, F. van Leeuwen, from the Gaia Archive",
-   "for": "37,619 stars, with their colors, and how far away the bright ones are",
+   "for": "37,619 stars, with their colors, and how far away 34,161 stars are and how they move",
    "url": "https://www.cosmos.esa.int/web/hipparcos"
   },
   {

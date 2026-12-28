@@ -12,7 +12,7 @@
 <div id="names" aria-label="Worlds in the picture"></div>
 
 <nav id="modes" aria-label="What to see">
-  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="sky">My sky</button><button data-to="bang">From the Big Bang</button><button data-to="heavy">A heavier Sun</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button><button data-to="hop">Land it yourself</button>
+  <button data-to="tonight" aria-current="true">Tonight</button><button data-to="sky">My sky</button><button data-to="deep">Among the stars</button><button data-to="bang">From the Big Bang</button><button data-to="heavy">A heavier Sun</button><button data-to="missions" aria-expanded="false" aria-controls="missions">Space missions</button><button data-to="hop">Land it yourself</button>
 </nav>
 
 <section id="missions" aria-label="Space missions" hidden></section>
@@ -58,6 +58,25 @@
   <p id="skytext"></p>
   <div id="skyup"></div>
   <div id="skydo"><button id="daylight" aria-pressed="false">Daylight</button><button id="skywide" hidden>Whole sky</button></div>
+</section>
+
+<section id="deep" aria-label="Among the stars" hidden>
+  <h2 id="starname"></h2>
+  <dl id="starfacts"></dl>
+  <p id="startext"></p>
+  <div id="stars">
+    <p>Fly to a star</p>
+    <button type="button" data-id="s-Alpha Centauri">Alpha Centauri</button><button type="button" data-id="s-Sirius">Sirius</button><button type="button" data-id="s-Vega">Vega</button><button type="button" data-id="s-Arcturus">Arcturus</button><button type="button" data-id="s-Betelgeuse">Betelgeuse</button>
+    <p>Look from home, then drag</p>
+    <button type="button" data-id="f-Big Dipper">Big Dipper</button><button type="button" data-id="f-Orion">Orion</button><button type="button" data-id="f-Cassiopeia">Cassiopeia</button><button type="button" data-id="f-Leo">Leo</button><button type="button" data-id="f-Southern Cross">Southern Cross</button>
+    <p>See it all</p>
+    <button type="button" data-id="sun">Around the Sun</button><button type="button" data-id="out">From outside</button>
+  </div>
+  <div id="yearsbox">
+    <label for="years">The sky through time</label><b id="yearstext">Today</b>
+    <input id="years" type="range" min="-100" max="100" step="0.5" value="0" aria-describedby="yearstext">
+    <div><button type="button" id="yearsplay">Let it run</button><button type="button" id="yearsnow">Today</button></div>
+  </div>
 </section>
 
 <section id="hop" aria-label="Your flight" hidden>

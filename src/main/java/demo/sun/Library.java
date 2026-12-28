@@ -234,6 +234,28 @@ public class Library {
     }
 
     private List<String> spoken = List.of(); // about the last sky
+    private List<String> heard = List.of(); // about the last star
+
+    /** @param voice where the text can be heard, sentence by sentence */
+    record Tale(String text, List<String> voice) {
+    }
+
+    /** What there is to say about a star or a constellation. */
+    @GET
+    @Path("/star/{id}")
+    public Tale star(@PathParam("id") String id) {
+        worlds();
+        String text = space.deep().tell(id, java.time.Year.now().getValue());
+        if (text.isEmpty()) {
+            throw new NotFoundException();
+        }
+        synchronized (this) {
+            heard.forEach(voice::forget);
+            heard = java.util.Arrays.stream(text.split("(?<=[.!?]) ")).map(voice::prepare).toList();
+            return new Tale(text, heard);
+        }
+    }
+
 
     /** What stood above a town. The question comes as JSON and not in the address, so that nobody's birthday is written down in a log. */
     @POST

@@ -21,7 +21,11 @@ public class SpaceSocket {
     private static final Logger LOG = Logger.getLogger("Space");
 
     /** One of them: a look, which asks for a picture; the id of a world to fly to; how many days pass in a second; a Julian day; now; the next eclipse; or a moment in the life of the Sun, with the seconds for its chapter, and whether it goes on, or a moment of a mission. Below 0 it is tonight again. */
-    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission, Hands hands, Stand stand, String gaze, Boolean daylight) {
+    public record Wish(Space.Look look, String go, Double pace, Double when, Boolean now, Boolean eclipse, Double life, Double lasts, Boolean play, String mission, Hands hands, Stand stand, String gaze, Boolean daylight, Among among) {
+    }
+
+    /** Somebody flies among the stars. @param leave true to begin at the Sun @param to a star or a constellation, "sun" or "out" @param years from now, in thousands @param play whether time runs */
+    public record Among(boolean leave, String to, Double years, Boolean play) {
     }
 
     /** Somebody stands on the ground and looks up. @param look the id of a world to see first, or null */
@@ -75,6 +79,11 @@ public class SpaceSocket {
             }
         } else if (wish.stand != null) {
             space.stand(wish.stand.town, wish.stand.country, wish.stand.jd, wish.stand.look, wish.stand.daylight);
+        } else if (wish.among != null) {
+            if (wish.among.leave) {
+                space.depart();
+            }
+            space.among(wish.among.to, wish.among.years, wish.among.play);
         } else if (wish.gaze != null) {
             space.gaze(wish.gaze);
         } else if (wish.daylight != null) {
