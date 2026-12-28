@@ -22,9 +22,11 @@
 //SOURCES src/main/java/demo/sun/Futures.java
 //SOURCES src/main/java/demo/sun/Grasp.java
 //SOURCES src/main/java/demo/sun/Guide.java
-//SOURCES src/main/java/demo/sun/Hands.java
 //SOURCES src/main/java/demo/sun/HandSocket.java
+//SOURCES src/main/java/demo/sun/Hands.java
 //SOURCES src/main/java/demo/sun/Landing.java
+//SOURCES src/main/java/demo/sun/HereSocket.java
+//SOURCES src/main/java/demo/sun/Leave.java
 //SOURCES src/main/java/demo/sun/Lens.java
 //SOURCES src/main/java/demo/sun/Library.java
 //SOURCES src/main/java/demo/sun/Life.java
@@ -111,4 +113,4 @@
 //FILES data/towns.csv=src/main/resources/data/towns.csv
 //FILES data/worlds.txt=src/main/resources/data/worlds.txt
 //COMPILE_OPTIONS -parameters
-//RUNTIME_OPTIONS --add-modules jdk.incubator.vector --enable-native-access=ALL-UNNAMED -XX:MaxDirectMemorySize=8g
+//RUNTIME_OPTIONS --add-modules jdk.incubator.vector --enable-native-access=ALL-UNNAMED -XX:MaxDirectMemorySize=8g --add-opens java.base/java.lang=ALL-UNNAMED

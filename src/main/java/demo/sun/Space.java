@@ -236,8 +236,9 @@ public class Space {
         }
     }
 
-    void stop(@Observes ShutdownEvent event) {
+    void stop(@Observes ShutdownEvent event) throws InterruptedException {
         gpu.shutdownNow();
+        gpu.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); // the GPU may be in the middle of a picture
     }
 
     private void tell(String now) {

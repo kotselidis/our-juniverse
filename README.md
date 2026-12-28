@@ -63,6 +63,8 @@ jbang juniverse@kotselidis/our-juniverse
 
 When it is ready, the terminal says so: open http://localhost:8160. The first start downloads about 10 MB of maps and 300 MB with the orbits of all asteroids, and 164 MB for the narrator's voice. The networks that find your hands are 8 MB, when you use your hands for the first time. The recordings of the landings on the Moon and on Mars, 2 to 16 MB each, are fetched when you first watch one. The narrator then prepares all stories, which keeps some CPU cores busy for a few minutes. Everything else works while the asteroids are still on their way. They are kept in `~/.cache/until-the-sun-goes-out`.
 
+To end it, close the page: a few seconds later the server stops too. Ctrl+C in the terminal works as well, and `KEEP=true` keeps the server running without a page.
+
 JBang fetches JDK 25 if you do not have it, and TornadoVM comes from Maven Central.
 
 In a clone of this repository, `./run.sh` builds with Maven instead, and runs the tests. `PORT` changes the port, `STORE` the folder of the downloads, and `GPU_MEMORY` how much memory the GPU may use at most (20GB, most of it only for a language model).

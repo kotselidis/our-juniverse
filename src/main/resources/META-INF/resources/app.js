@@ -1,3 +1,8 @@
+{ // as long as a page holds this line, the server stays
+  const hold = () => { new WebSocket(`ws://${location.host}/here`).onclose = () => setTimeout(hold, 1000) }
+  hold()
+}
+
 const $ = id => document.getElementById(id)
 const canvas = $('space')
 const pen = canvas.getContext('2d', { alpha: false })
