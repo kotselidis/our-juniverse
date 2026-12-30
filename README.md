@@ -20,6 +20,12 @@ Land on the Moon with all six Apollo missions, in real time, over the real groun
 
 And ask the narrator your own questions. A language model on your computer answers from the facts of NASA and JPL, and she speaks the answer.
 
+## Try it in the browser
+
+There is also a web version, with nothing to install: **[open Our Juniverse](https://kotselidis.net/our-juniverse-web/)**. Everything runs on your own computer: the kernels on your graphics card through WebGPU, and the rest of the Java as JavaScript. You need a browser with WebGPU, such as a current Chrome, and about 3 GB of free memory, which most phones do not have. It downloads about 60 MB before all asteroids are there. A few things are different: you cannot ask the narrator questions or steer with your hands, she speaks about the sky above your town with a voice of your own computer, and the orbits of the asteroids are rounded a little.
+
+Its code is in [our-juniverse-web](https://github.com/kotselidis/our-juniverse-web), converted from this repository with [demo-to-go](https://github.com/kotselidis/demo-to-go). To run the original with Java, see [Start](#start).
+
 [**Watch the highlights in 30 seconds**](media/highlights.mp4)
 
 ![The solar system tonight, with 1.6 million asteroids](media/tonight.jpg)
